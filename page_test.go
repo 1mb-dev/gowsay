@@ -48,6 +48,20 @@ func newPageServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// TestPageClampsConfiguredColumns: the renderer clamps GOWSAY_COLUMNS, so the
+// page must size the art against the width it renders at, not the raw setting.
+// An unclamped 600 would emit --cols 604 for art drawn at 500.
+func TestPageClampsConfiguredColumns(t *testing.T) {
+	t.Setenv("GOWSAY_COLUMNS", "600")
+	srv := httptest.NewServer(routes(api.NewModule()))
+	t.Cleanup(srv.Close)
+
+	body := fetchPage(t, srv, srv.URL+"/")
+	if !strings.Contains(body, `data-columns="500"`) {
+		t.Error("page sizes the art against a column count the renderer clamps away")
+	}
+}
+
 func fetchPage(t *testing.T, srv *httptest.Server, url string) string {
 	t.Helper()
 	resp, err := srv.Client().Get(url)
@@ -141,6 +155,11 @@ func TestPageServerRendersCow(t *testing.T) {
 			name:  "invalid utf-8 becomes a replacement character",
 			query: "?t=a%FFb",
 			want:  cow.Render([]string{"a�b"}, "default", "", cow.ActionSay, 40),
+		},
+		{
+			name:  "whitespace-only falls back to the empty state",
+			query: "?t=%20%20",
+			want:  cow.Render([]string{"moo."}, "default", "", cow.ActionSay, 40),
 		},
 		{
 			name: "literal balloon",

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
 	"github.com/1mb-dev/gowsay/v2/web"
@@ -18,6 +19,11 @@ const defaultText = "moo."
 func (m *Module) Page() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+
+		// The renderer clamps the configured width; the page must size the art
+		// against the width it actually renders at, or an out-of-range
+		// GOWSAY_COLUMNS yields an art far narrower than its --cols.
+		columns := cow.ClampColumns(m.columns)
 
 		cowName := q.Get("c")
 		if !cow.Exists(cowName) {
@@ -38,18 +44,18 @@ func (m *Module) Page() http.HandlerFunc {
 		// carry more than the page will send, and the URL is attacker-shaped.
 		text := clampBytes(normalizeText(q.Get("t")), maxInputBytes)
 		said := text
-		if said == "" {
+		if strings.TrimSpace(said) == "" {
 			said = defaultText
 		}
 
 		body, err := web.Page(web.PageData{
-			Columns: m.columns,
+			Columns: columns,
 			Text:    text,
 			Said:    said,
 			Cow:     cowName,
 			Mood:    mood,
 			Action:  action,
-			Art:     cow.Render([]string{said}, cowName, mood, action, m.columns),
+			Art:     cow.Render([]string{said}, cowName, mood, action, columns),
 		})
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
