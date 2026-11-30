@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -33,6 +34,19 @@ func NewModule() *Module {
 
 // Gowsay handles Slack /moo command requests
 func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength > maxRequestBodyBytes {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	if err := parseForm(r); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+	}
+
 	token := r.FormValue(fieldToken)
 	if os.Getenv(envKey) == envProduction && token != m.token && token != defaultTokenValue {
 		m.motd(w)
@@ -101,7 +115,7 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 		parts = append(parts, cow.RandomMessage())
 	}
 
-	slog.Info("slack command", "command", "/moo", "action", action, "cow", cowName, "mood", mood, "text", strings.Join(parts, " "))
+	slog.Info("slack command", "command", "/moo", "action", action, "cow", cowName, "mood", mood, "text_len", len(strings.Join(parts, " ")))
 	output := cow.Render(parts, cowName, mood, action, m.columns)
 	writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: fmt.Sprintf("```\n%s\n```", output)}, http.StatusOK)
 }

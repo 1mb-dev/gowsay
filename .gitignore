@@ -12,6 +12,10 @@
 
 # Development planning (not tracked)
 /todos/
+/memory/
+
+# Claude working state (not tracked)
+/.claude/
 
 # Test binary, built with `go test -c`
 *.test

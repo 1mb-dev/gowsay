@@ -25,8 +25,26 @@ type Face struct {
 	cowfile  string
 }
 
+// Column bounds for text wrapping.
+const (
+	defaultColumns = 40
+	maxColumns     = 500
+)
+
+// ClampColumns bounds a requested width to a renderable range.
+func ClampColumns(n int) int {
+	if n < 1 {
+		return defaultColumns
+	}
+	if n > maxColumns {
+		return maxColumns
+	}
+	return n
+}
+
 // Render generates cowsay output with the specified parameters
 func Render(text []string, cowName, mood, action string, columns int) string {
+	columns = ClampColumns(columns)
 	inputs := wrapText(text, columns)
 	width := maxWidth(inputs)
 	msgs := padLines(inputs, width)

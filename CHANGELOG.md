@@ -7,8 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-11-30
+
+### Added
+- 64 KiB request body limit on `/api/moo` and `/say`, and a 1-500 column clamp on the API and CLI.
+
+### Changed
+- `/say` no longer sends CORS headers.
+
 ### Fixed
 - `-r` and the random API could pick `sodomized-sheep`, which is listed but has no definition, about 1 time in 49. The list, the README and the defined cows now match.
+- `/api/moo` accepts `application/json` with parameters such as `charset=utf-8`.
+- `/say` no longer logs user text.
+- Docker image builds on Go 1.24 and runs as an unprivileged user.
+
+### Removed
+- Commented-out definitions for `head-in`, `kiss`, and `sodomized-sheep`.
+
+## [2.0.2] - 2026-02-15
+
+### Changed
+- Module path is now `github.com/1mb-dev/gowsay/v2`; importers must update import paths.
+
+## [2.0.1] - 2026-02-15
+
+### Changed
+- Repository moved to the 1mb-dev organization.
+- Minimum Go version raised to 1.24.
+- Dependencies and CI actions updated.
 
 ## [2.0.0] - 2025-11-08
 

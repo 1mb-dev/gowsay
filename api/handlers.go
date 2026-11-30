@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"mime"
 	"net/http"
 	"sort"
 	"strconv"
@@ -37,18 +39,49 @@ type HealthResponse struct {
 	Version string `json:"version"`
 }
 
+// parseForm parses the request body for its content type. ParseMultipartForm
+// returns ErrNotMultipart for urlencoded bodies before surfacing the form error,
+// so urlencoded and multipart are dispatched explicitly.
+func parseForm(r *http.Request) error {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "multipart/form-data" {
+		return r.ParseMultipartForm(maxRequestBodyBytes)
+	}
+	return r.ParseForm()
+}
+
 // APIMoo handles /api/moo endpoint - accepts both JSON and query params
 func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 	var req MooRequest
 
+	if r.ContentLength > maxRequestBodyBytes {
+		writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+
 	// Try to parse JSON body first
-	if r.Header.Get("Content-Type") == "application/json" && r.Method == "POST" {
+	if mediaType == "application/json" && r.Method == "POST" {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}
 	} else {
 		// Fall back to query parameters or form data
+		if err := parseForm(r); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+		}
 		req.Text = r.FormValue("text")
 		req.Cow = r.FormValue("cow")
 		req.Mood = r.FormValue("mood")
@@ -67,7 +100,7 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 	if req.Action == "" {
 		req.Action = cow.ActionSay
 	}
-	if req.Columns == 0 {
+	if req.Columns <= 0 {
 		req.Columns = m.columns
 	}
 

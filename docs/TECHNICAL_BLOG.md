@@ -36,7 +36,7 @@ The system follows a three-layer design:
 ```mermaid
 graph TB
     subgraph "Entry Point"
-        A[main.go] -->|CLI mode| B[CLI Handler]
+        A[app.go] -->|CLI mode| B[CLI Handler]
         A -->|serve command| C[HTTP Server]
     end
 
@@ -52,7 +52,7 @@ graph TB
 
     subgraph "Core Layer"
         D[cow.Render]
-        I[52 Cow Templates]
+        I[49 Cow Templates]
         J[8 Mood Configs]
         K[Text Wrapping]
         D --> I
@@ -68,10 +68,10 @@ graph TB
 
 ```
 gowsay/
-├── main.go          # Entry point and routing
-├── cow/             # Core rendering (no external deps)
+├── app.go           # Entry point and routing
+├── cow/             # Core rendering (no HTTP dependencies)
 │   ├── render.go    # Main Render() function
-│   ├── cows.go      # 52 cow templates
+│   ├── cows.go      # 49 cow templates
 │   ├── moods.go     # 8 facial expressions
 │   └── messages.go  # Random messages
 ├── api/             # HTTP handlers and server
@@ -237,12 +237,8 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 The web UI is embedded at compile time using Go 1.16+ embed:
 
 ```go
-//go:embed index.html style.css app.js
-var assets embed.FS
-
-func ServeWeb() http.Handler {
-    return http.FileServer(http.FS(assets))
-}
+//go:embed index.html static/*
+var Files embed.FS
 ```
 
 This eliminates the need to:
@@ -386,7 +382,7 @@ None of these are problematic for typical use (messages under 500 characters).
 
 ## Testing Strategy
 
-The project maintains 89.7% API coverage and 97.6% core rendering coverage through:
+The project maintains about 87% API coverage and 98% core rendering coverage through:
 
 **Unit Tests**: Core rendering logic
 ```go
@@ -432,7 +428,7 @@ docker build -t gowsay .
 docker run -p 9000:9000 gowsay
 ```
 
-Multi-stage build produces ~11MB image (Go 1.23 builder → scratch base).
+Multi-stage build produces ~11MB image (Go 1.24 builder → scratch base).
 
 ### Binary Distribution
 ```bash
@@ -482,9 +478,9 @@ spec:
 
 2. **API versioning**: No versioning strategy. Future breaking changes will require careful migration planning.
 
-3. **Observability**: No structured logging or metrics. Adding Prometheus endpoints would require minimal work but wasn't needed yet.
+3. **Observability**: Structured logs via `log/slog`, but no metrics. Adding Prometheus endpoints would require minimal work but wasn't needed yet.
 
-4. **Configuration**: Only 3 environment variables. As features grow, might need structured config.
+4. **Configuration**: Only 4 environment variables. As features grow, might need structured config.
 
 ## When to Use This Approach
 
@@ -516,7 +512,7 @@ The full source code is available on GitHub with comprehensive tests and documen
 - Language: Go 1.24+
 - Dependencies: 2 (go-runewidth, go-wordwrap)
 - Binary Size: 10.8MB
-- Test Coverage: 89.7% API, 97.6% core
+- Test Coverage: 87% API, 98% core
 - Lines of Code: ~2,500 (excluding tests)
 
 **Links**:

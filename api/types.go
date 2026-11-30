@@ -29,7 +29,8 @@ const (
 
 // Default values
 const (
-	defaultCow = "default"
+	defaultCow          = "default"
+	maxRequestBodyBytes = 64 << 10
 )
 
 // Module holds handler dependencies

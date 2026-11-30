@@ -35,7 +35,7 @@ func runCLI() {
 	// Define CLI flags
 	var (
 		cowName = flag.String("c", "default", "Cow name to use")
-		mood    = flag.String("m", "", "Mood (borg, dead, greedy, paranoid, stoned, wired, young)")
+		mood    = flag.String("m", "", "Mood (borg, dead, greedy, paranoid, stoned, tired, wired, young)")
 		think   = flag.Bool("t", false, "Think instead of say")
 		list    = flag.Bool("l", false, "List available cows and moods")
 		random  = flag.Bool("r", false, "Random cow and mood")
@@ -155,8 +155,8 @@ func runServer() {
 
 	m := api.NewModule()
 
-	// Legacy Slack endpoint (backward compatibility, with CORS for consistency)
-	http.HandleFunc("/say", api.CORS(m.Gowsay))
+	// Legacy Slack endpoint (server-to-server; no browser origin needs it)
+	http.HandleFunc("/say", m.Gowsay)
 
 	// New API endpoints (with CORS)
 	http.HandleFunc("/api/moo", api.CORS(m.APIMoo))

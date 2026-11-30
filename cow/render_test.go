@@ -133,6 +133,57 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestListMatchesCows(t *testing.T) {
+	if len(cowNames) != len(cows) {
+		t.Fatalf("cowNames has %d entries, cows map has %d", len(cowNames), len(cows))
+	}
+	seen := make(map[string]bool, len(cowNames))
+	for _, name := range cowNames {
+		if seen[name] {
+			t.Errorf("duplicate cow name in cowNames: %s", name)
+		}
+		seen[name] = true
+		if _, ok := cows[name]; !ok {
+			t.Errorf("cowNames lists %s with no definition", name)
+		}
+	}
+	for name := range cows {
+		if !seen[name] {
+			t.Errorf("cows defines %s but cowNames does not list it", name)
+		}
+	}
+}
+
+func TestClampColumns(t *testing.T) {
+	tests := []struct {
+		in, want int
+	}{
+		{-5, defaultColumns},
+		{0, defaultColumns},
+		{1, 1},
+		{defaultColumns, defaultColumns},
+		{maxColumns, maxColumns},
+		{maxColumns + 1, maxColumns},
+	}
+	for _, tt := range tests {
+		if got := ClampColumns(tt.in); got != tt.want {
+			t.Errorf("ClampColumns(%d) = %d, want %d", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestRenderClampsColumns(t *testing.T) {
+	const text = "the quick brown fox jumps over the lazy dog and keeps running far away"
+	for _, columns := range []int{-5, 0} {
+		out := Render([]string{text}, "default", "", ActionSay, columns)
+		for _, line := range strings.Split(out, "\n") {
+			if len(line) > defaultColumns+4 {
+				t.Errorf("columns=%d: line width %d exceeds %d: %q", columns, len(line), defaultColumns+4, line)
+			}
+		}
+	}
+}
+
 func TestExists(t *testing.T) {
 	tests := []struct {
 		name string

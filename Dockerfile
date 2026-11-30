@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.23-alpine AS builder
+FROM golang:1.24-alpine AS builder
 
 # Install build dependencies
 RUN apk add --no-cache git
@@ -30,6 +30,9 @@ COPY --from=builder /build/gowsay /gowsay
 
 # Expose default port
 EXPOSE 9000
+
+# Run unprivileged (numeric: scratch has no passwd file)
+USER 65532:65532
 
 # Set default command (server mode)
 ENTRYPOINT ["/gowsay"]
