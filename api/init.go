@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -45,8 +46,25 @@ func NewModule() *Module {
 	return &Module{
 		signingSecret: os.Getenv(envSigningSecret),
 		columns:       columns,
-		publicURL:     strings.TrimSuffix(os.Getenv(envPublicURL), "/"),
+		publicURL:     publicURLFromEnv(),
 	}
+}
+
+// publicURLFromEnv reads GOWSAY_PUBLIC_URL. Anything but an absolute http(s)
+// origin is ignored with a warning: a malformed value would silently produce
+// relative canonical and Open Graph URLs.
+func publicURLFromEnv() string {
+	raw := strings.TrimSuffix(strings.TrimSpace(os.Getenv(envPublicURL)), "/")
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		slog.Warn("ignoring GOWSAY_PUBLIC_URL", "value", raw, "want", "an absolute http(s) origin")
+		return ""
+	}
+	return raw
 }
 
 // SayStatus reports whether /say can authenticate requests, for /health.

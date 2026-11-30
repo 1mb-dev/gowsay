@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
@@ -45,6 +46,7 @@ func artOf(t *testing.T, body string) string {
 func newPageServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	t.Setenv("GOWSAY_COLUMNS", "")
+	t.Setenv("GOWSAY_PUBLIC_URL", "")
 	srv := httptest.NewServer(routes(api.NewModule()))
 	t.Cleanup(srv.Close)
 	return srv
@@ -326,7 +328,8 @@ func TestPageLinksAssets(t *testing.T) {
 }
 
 // TestCrawlerFiles: robots and sitemap name the host they were served from, not
-// a fixed origin, so a self-hosted copy points at itself.
+// a fixed origin, so a self-hosted copy points at itself; a per-host body is not
+// shareable, so it must not be cached publicly.
 func TestCrawlerFiles(t *testing.T) {
 	srv := newPageServer(t)
 
@@ -337,6 +340,16 @@ func TestCrawlerFiles(t *testing.T) {
 	sitemap := fetchPage(t, srv, srv.URL+"/sitemap.xml")
 	if !strings.Contains(sitemap, "<loc>"+srv.URL+"/</loc>") {
 		t.Errorf("sitemap.xml does not name this host:\n%s", sitemap)
+	}
+	for _, path := range []string{"/robots.txt", "/sitemap.xml"} {
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("per-host %s is cacheable: Cache-Control %q", path, cc)
+		}
 	}
 }
 
@@ -355,6 +368,49 @@ func TestPublicURLOverridesOrigin(t *testing.T) {
 	robots := fetchPage(t, srv, srv.URL+"/robots.txt")
 	if !strings.Contains(robots, "Sitemap: https://say.example.com/sitemap.xml") {
 		t.Errorf("robots.txt ignores GOWSAY_PUBLIC_URL:\n%s", robots)
+	}
+	resp, err := srv.Client().Get(srv.URL + "/robots.txt")
+	if err != nil {
+		t.Fatalf("GET /robots.txt: %v", err)
+	}
+	_ = resp.Body.Close()
+	if cc := resp.Header.Get("Cache-Control"); cc != "public, max-age=86400" {
+		t.Errorf("a fixed origin's robots.txt is not cacheable: %q", cc)
+	}
+}
+
+// TestInvalidPublicURLIsIgnored: a value that is not an absolute origin is
+// dropped, so the page falls back to the request rather than emitting a
+// relative canonical.
+func TestInvalidPublicURLIsIgnored(t *testing.T) {
+	t.Setenv("GOWSAY_COLUMNS", "")
+	t.Setenv("GOWSAY_PUBLIC_URL", "gowsay.example.com")
+	srv := httptest.NewServer(routes(api.NewModule()))
+	t.Cleanup(srv.Close)
+
+	body := fetchPage(t, srv, srv.URL+"/")
+	if !strings.Contains(body, `<link rel="canonical" href="`+srv.URL+`/">`) {
+		t.Error("a malformed GOWSAY_PUBLIC_URL reached the page")
+	}
+}
+
+// TestBadHostFallsBack: the Host header is request data; anything that is not a
+// host never reaches the canonical URL.
+func TestBadHostFallsBack(t *testing.T) {
+	srv := newPageServer(t)
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "not a host"
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(string(body), `<link rel="canonical" href="http://localhost/">`) {
+		t.Error("a malformed Host reached the canonical URL")
 	}
 }
 
