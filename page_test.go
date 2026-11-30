@@ -395,21 +395,16 @@ func TestInvalidPublicURLIsIgnored(t *testing.T) {
 }
 
 // TestBadHostFallsBack: the Host header is request data; anything that is not a
-// host never reaches the canonical URL.
+// host never reaches the canonical URL. The handler is called directly because
+// the HTTP stack rejects a malformed Host before it would reach here.
 func TestBadHostFallsBack(t *testing.T) {
-	srv := newPageServer(t)
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("GOWSAY_PUBLIC_URL", "")
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Host = "not a host"
-	resp, err := srv.Client().Do(req)
-	if err != nil {
-		t.Fatalf("GET /: %v", err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if !strings.Contains(string(body), `<link rel="canonical" href="http://localhost/">`) {
+	w := httptest.NewRecorder()
+	api.NewModule().Page()(w, req)
+
+	if !strings.Contains(w.Body.String(), `<link rel="canonical" href="http://localhost/">`) {
 		t.Error("a malformed Host reached the canonical URL")
 	}
 }
