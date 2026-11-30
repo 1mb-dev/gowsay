@@ -20,11 +20,13 @@ fail() {
 # Readiness: the first request can wait on certificate issuance, so this
 # gates every check below. Success also proves the TLS chain verifies.
 page=""
+last_code=""
 for _ in $(seq 1 30); do
 	if page=$(curl -fsS --max-time 5 "$BASE/" 2>/dev/null); then break; fi
+	last_code=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$BASE/" 2>/dev/null || true)
 	sleep 2
 done
-[ -n "$page" ] || fail "https://${HOST}/ never answered with a verified certificate"
+[ -n "$page" ] || fail "https://${HOST}/ never returned 200 with a verified certificate (last answer: ${last_code:-no response}; check certificate issuance or the gowsay service)"
 
 # HSTS and the HTTP redirect.
 curl -fsSI --max-time 10 "$BASE/" | grep -qi '^strict-transport-security:' ||
