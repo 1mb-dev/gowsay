@@ -9,8 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `/health` reports `"say"` as `enabled` or `disabled`.
+- A monochrome icon set, web manifest, theme-color metas and an Open Graph card, plus `robots.txt` and `sitemap.xml`, all embedded in the binary.
 
 ### Changed
+- The web page is server-rendered at `/`: one response carries the document, stylesheet and client, unknown paths return 404, and the first paint already has a cow.
+- `api.ServeWeb` and `web.Files` are removed, breaking external importers.
+- `/api/moo` normalises CRLF and lone CR to LF and invalid UTF-8 to U+FFFD; text over 8 KiB requires `columns` of at least 4.
 - `/say` authenticates with Slack's signing secret (`SLACK_SIGNING_SECRET`) and verifies `X-Slack-Signature` over the raw body with a five-minute timestamp window. `ENV`, `GOWSAY_TOKEN`, and the literal `gowsay` token are removed.
 - **Action required:** set `SLACK_SIGNING_SECRET` before upgrading; `/say` returns 401 without it.
 - `/say` accepts `POST` only.

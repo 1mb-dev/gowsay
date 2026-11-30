@@ -53,14 +53,18 @@ Core rendering logic - no HTTP dependencies
 HTTP server and handlers
 - `init.go` - Module initialization, Slack handler
 - `handlers.go` - REST API endpoints (moo, cows, moods, health)
+- `page.go` - the web page handler and the asset handler
+- `text.go` - text normalisation, the input cap and the column floor
 - `middleware.go` - CORS handling
 - `types.go` - Request/response structs
 - `help.go` - Banner and usage text generation
 
 ### `web/`
-Static assets embedded at compile time
-- `embed.go` - Go embed directives
-- HTML/CSS/JS served at `/` route
+The page, embedded at compile time and rendered on the server
+- `page.go` - embeds the template and `static/*`, and renders the document
+- `page.html` - the template; the stylesheet and client are injected into it, so the document makes no render-blocking requests
+- `assets.go` - the published asset set (icons, manifest, share card, robots, sitemap) and its content types
+- `static/` - `page.css`, `page.js` and the published assets
 
 ## Request Flow
 
@@ -79,10 +83,13 @@ HTTP request → handlers.APIMoo →
 
 ### Web UI Mode
 ```
-Browser → ServeWeb() → static HTML/CSS/JS →
-  User interaction → fetch /api/moo →
-  Display result
+Browser → GET / (server-rendered page) →
+  each edit → POST /api/moo →
+  replace the art in place
 ```
+The page response carries the document, the stylesheet and the client. Icons,
+the manifest, the share card, `robots.txt` and `sitemap.xml` are separate
+embedded responses on exact routes.
 
 ## Data Flow
 

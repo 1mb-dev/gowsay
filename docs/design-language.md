@@ -1,7 +1,6 @@
 # gowsay design language
 
-Version 0.1.0 · 2026-11-30 · proposed at the deployment Frame stop
-Panel record: `todos/forge/briefs/deployment/round-2/record.md` · Voice: `.claude/design/voice-register.md` · Patterns: `.claude/design/frontend-patterns.md`
+Version 0.1.0 · 2026-12-01
 
 ## Overview
 
@@ -44,7 +43,7 @@ Every value is neutral (r = g = b). No tint, no accent hue. Values are the CSS s
 | dim / surface | 7.17:1 | 7.23:1 | 4.5 text |
 | line / surface | 3.15:1 | 3.45:1 | 3.0 edge |
 
-Rules of use: **dim** is guidance; **ink** is artifact, value, action; **inverse** is state. Nothing else changes color. No `opacity` on text (the variant's `opacity:.75` footer measured 2.78:1). `::selection` uses the inverse pair, so the browser's default blue never appears.
+Rules of use: **dim** is guidance; **ink** is artifact, value, action; **inverse** is state. Nothing else changes color. No `opacity` on text (a 75 %-opacity footer measured 2.78:1). `::selection` uses the inverse pair, so the browser's default blue never appears.
 
 ```css
 :root {
@@ -77,10 +76,10 @@ The grid must hold: `letter-spacing: 0`, `font-variant-ligatures: none`, `font-v
 | Entry line | `clamp(1rem, 0.9rem + 0.25vw, 1.125rem)` (16–18 px) | 1.4 | ink |
 | Controls, hints, Slack summary, CLI line | 13 px | 1.4 | dim; current value in ink |
 | Slack body | 14 px, measure 34rem | 1.7 | ink |
-| Herd listbox | rows 14 px / 28 px (44 px on touch), title/filter 12 px | 1.25 | ink; applied `*` in ink |
+| Herd listbox | rows 14 px / 28 px (44 px on touch), title/filter 13 px | 1.25 | ink; applied `*` in ink |
 | Wordmark | 14 px / 600 | 1.2 | ink |
 
-No text below 13 px. The art floor is 12 px: below that the cow scrolls inside its well rather than shrinking further.
+No text below 13 px outside the art. The art floor is 12 px: below that the cow scrolls inside its well rather than shrinking further.
 
 **Art sizing** is a function of the art's own width and the well — never of the breakpoint or the message length, or the cow rescales at every wrap boundary. One column count holds for the session: the server renders at it and emits `--cols` from the widest line it actually produced (`max(columns + 4, widest line)`), inline on the element.
 
@@ -88,21 +87,20 @@ No text below 13 px. The art floor is 12 px: below that the cow scrolls inside i
 .well { container-type: inline-size; }
 
 .art {
-  font: 400 var(--art)/1.15 var(--mono);
   white-space: pre; letter-spacing: 0;
   font-variant-ligatures: none; font-variant-numeric: tabular-nums;
   overflow-x: auto; max-width: 100%;
-  --art: clamp(0.75rem, calc((100cqw - 0.25rem) / (var(--cols) * 0.602)), 2rem);
+  font-size: clamp(0.75rem, calc((100cqw - 0.25rem) / (var(--cols) * 0.602)), 2rem);
 }
 ```
 
-The preview sent 30/36/40 by breakpoint, so a phone painted at 40 columns and rewrapped to 30 on the first keystroke: a ~30 % rescale of the cow at the moment attention is on it. One width removes the jump. The cost is the artifact's size at 400 px — 44 cells in a ~364 px well set the type near 13.7 px, under the entry's 16 px, so at that one width principle 1 inverts. Above 768 px the art is the largest thing on the page by a wide margin.
+Breakpoint column counts (30/36/40) painted the phone at 40 columns and rewrapped it to 30 on the first keystroke: a ~30 % rescale of the cow at the moment attention is on it. One width removes the jump. The cost is the artifact's size at 400 px — 44 cells in a ~364 px well set the type near 13.7 px, under the entry's 16 px, so at that one width principle 1 inverts. Above 768 px the art is the largest thing on the page by a wide margin.
 
 Cows wider than the column (turtle = 76 cells) hit the floor and scroll inside the well; the page never scrolls horizontally.
 
 ## Spacing and layout
 
-Base unit **4 px** (`0.25rem`): `--s1 .25` · `--s2 .5` · `--s3 .75` · `--s4 1` · `--s6 1.5` · `--s8 2` · `--s12 3` · `--s16 4` · `--s24 6` rem. No other spacing values.
+Base unit **4 px** (`0.25rem`): `--s1 .25` · `--s2 .5` · `--s3 .75` · `--s4 1` · `--s6 1.5` · `--s8 2` · `--s12 3` rem. No other spacing values.
 
 | Use | Value |
 |---|---|
@@ -115,7 +113,7 @@ Base unit **4 px** (`0.25rem`): `--s1 .25` · `--s2 .5` · `--s3 .75` · `--s4 1
 | Controls → lower-layer rule | `--s12` (48 px) |
 | Top pad | `clamp(1.5rem, 6vh, 4rem)` |
 
-**Composition.** Top-anchored, one left margin: wordmark, art, entry, controls, lower layer all start at the same x. The well is centred as a column; its contents are left-aligned, because a terminal prints at the left margin. Centring the cow was the round-1 "floats in a void" failure.
+**Composition.** Top-anchored, one left margin: wordmark, art, entry, controls, lower layer all start at the same x. The well is centred as a column; its contents are left-aligned, because a terminal prints at the left margin. Centring the cow floats it in a void.
 
 At 1440×900 everything fits one screen: wordmark, cow, entry, controls, then the rule, Slack fold and CLI line as one block anchored to the base. The field between the controls and that block is the bubble's headroom, where a long message grows; it is not dead space. At 400×800 the composition is top-anchored so the keyboard does not cover the cow for a typical message, and the action group takes its own line.
 
@@ -134,13 +132,17 @@ A long message wraps at the session's fixed columns and grows downward; the entr
 
 **No authored motion.** No transitions, keyframes, hover lift, fade, or smooth scroll. State changes are discrete, like a terminal: `copy` becomes `copied`, the entry baseline darkens to ink, the inverse row moves. The only motion is the native caret, in the OS's own blink.
 
-**Focus.** `:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }`. The entry baseline goes `--line` → `--ink` on focus-within. Every control keeps a visible ring; no `outline: none` without a replacement. Native selects inherit the same ring.
+**Focus.** `:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }`. The entry baseline goes `--line` → `--ink` on focus-within. Every control keeps a visible ring; no `outline: none` without a replacement.
 
 **Theme.** `prefers-color-scheme` plus `color-scheme` on the root. No toggle, no stored preference, no URL parameter: the OS already knows. Dark is the base (`color-scheme: dark`), light is the media-query block; both are first-class because the inverse accent is a var reference, not a second palette.
 
 ## Voice
 
-The man page's flat declarative, spoken through a deadpan cow: terse, lowercase controls, no first person, no exclamation, no assistant warmth. `moo.` is the first-load line and the empty state. Full register, terminology and every string: `voice-register.md`.
+The man page's flat declarative, spoken through a deadpan cow: terse, lowercase controls, no first person, no exclamation, no assistant warmth. `moo.` is the first-load line and the empty state.
+
+## The icon
+
+One mark: a filled speech balloon with the terminal's `>` knocked out, drawn on the dark theme's `--bg`. The balloon is the page's own shape and the chevron is its prompt; at 16 px those two silhouettes are what survives. It ships as `favicon.svg` (the source), a 16/32 `.ico` fallback, a 180 px Apple touch icon, 192 and 512 px manifest icons, a padded 512 for maskable use, and a 1200×630 share card built from the page's own material. Every color is a token value: `--bg` for the ground, `--ink` for the mark. The manifest, the theme-color metas and the share card agree with it.
 
 ## The Slack surface
 
@@ -156,10 +158,10 @@ What it may not say: "Add to Slack", "works with Slack", "coming soon", or any i
 - No cards, panels, radius, shadows, glass, or blur.
 - No transitions, keyframes, hover lift, or scroll-driven effects.
 - No toast, modal, or backdrop; the herd is an inline listbox, not a focus-trapping dialog.
-- No icon-only buttons; the one icon is the favicon, and it is monochrome.
+- No icon-only buttons. The favicon, the app icons, the manifest icons and the share card are the only images, and each is monochrome on the page's dark ground.
 - No theme toggle, stored preference, or theme parameter.
 - No API/JSON demo, endpoint list, or "API docs" link.
-- No text below 13 px; no text below 4.5:1; no UI edge below 3:1.
+- No body text below 13 px (the art floor is 12 px); no text below 4.5:1; no UI edge below 3:1.
 - No horizontal page scroll; ASCII scrolls only inside the well.
 - No placeholder copy, no accounts, no history, no storage. The URL is the only persistence.
 - No analytics, UTM parameters, or engagement mechanics.
@@ -168,7 +170,7 @@ What it may not say: "Add to Slack", "works with Slack", "coming soon", or any i
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-11-30 | No hue; inverse video for state | The renderer emits no color; every canonical sighting is monochrome; the terminal's own selection is inversion. Warm cream+amber was struck as Anthropic-adjacent; green is another product's token. |
+| 2026-11-30 | No hue; inverse video for state | The renderer emits no color; every canonical sighting is monochrome; the terminal's own selection is inversion. Warm cream and amber read as a stock assistant palette; green belongs to another product. |
 | 2026-11-30 | System mono only, no webfont | The page sets type in the visitor's terminal font; no download, no build step, no brand. |
 | 2026-11-30 | No authored motion | Nothing to disable under reduced motion; the artifact's behavior is "the text changes". |
 | 2026-11-30 | Delete the mode toggle | A toggle resets on reload, cannot persist, and argues with the OS. |
@@ -176,24 +178,24 @@ What it may not say: "Add to Slack", "works with Slack", "coming soon", or any i
 | 2026-11-30 | One wordmark (`gowsay`), never the domain | The duplicate domain repeats the address bar and spends the first fixation. |
 | 2026-11-30 | Counts appear once, in the picker titles | Inventory is not the product; the trigger shows the current value. |
 | 2026-11-30 | Slack fold, constraint in the summary | No public app; installing is not something a visitor can do. |
-| 2026-11-30 | The herd is an inline listbox; `share` is the label | User ruling: the lead's craft outranks the panel's smaller substitutes; the list is part of the page's material. |
-| 2026-11-30 | Well 56 rem, art cap 32 px | At 1440 the 46 rem/26 px instrument read as a 1280 layout (51% well, 30% hero). The pair moves together: the cap alone is inert below a 692.7 px well. Cost: ~55 px of long-message room; the entry cap at 3 rows gives some back. |
+| 2026-11-30 | The herd is an inline listbox; `share` is the label | Native selects and icon controls were rejected: the list belongs to the page's own material, and `share` produces a link, not a sheet. |
+| 2026-11-30 | Well 56 rem, art cap 32 px | At 1440 the earlier 46 rem well with a 26 px cap read as a 1280 layout (the well 51 % of the width, the art 30 % of the height). The pair moves together: the cap alone is inert below a 692.7 px well. Cost: ~55 px of long-message room; the entry cap at 3 rows gives some back. |
 | 2026-11-30 | Values bracketed, not underlined | The underline is the link signifier (`install`, `source`); brackets are the terminal's argument slot and the Slack usage already uses them. |
-| 2026-12-01 | One column count for the session, computed by the server | The preview rewrapped 40 → 30 on the first keystroke at 400 px, a ~30 % rescale of the cow exactly when attention is on it. One width removes the jump and one render path. Cost: the art is ~13.7 px on a 400 px phone instead of ~18 px, so principle 1 inverts at that width; above 768 px nothing changes. |
-| 2026-12-01 | The listbox stays open on a pick, and is anchored to the viewport while open | Closing on pick made the trigger a mode: three cows cost six activations. The cost was the close, not the listbox. The candidates measured: a persistent index of every cow takes 142 px of headroom and scrolls the page at 1440×900 with a long message (962 px) and at 400×800 (1316 px); anchoring the popup was needed too, because a taller cow moved it by up to 147 px mid-audition. |
+| 2026-12-01 | One column count for the session, computed by the server | Breakpoint sizing rewrapped 40 → 30 on the first keystroke at 400 px, a ~30 % rescale of the cow exactly when attention is on it. One width removes the jump and one render path. Cost: the art is ~13.7 px on a 400 px phone instead of ~18 px, so principle 1 inverts at that width; above 768 px nothing changes. |
+| 2026-12-01 | The listbox stays open on a pick, and is anchored to the viewport while open | Closing on pick made the trigger a mode: three cows cost six activations. The cost was the close, not the listbox. The candidates measured: a persistent index of every cow takes 142 px of headroom and scrolls the page at 1440×900 with a long message (962 px) and at 400×800 (1316 px); anchoring the popup was needed too, because a taller cow moved it by up to 147 px while one was being picked. |
 
-## Open decisions at the Frame stop
+## Decisions
 
-| # | Decision | Ruling / lean | Note |
+| # | Decision | Ruling | Note |
 |---|---|---|---|
-| A | Herd picker | **inline listbox** (user, 2026-11-30) | Elena's list, in the page's material: `--surface`, 1px edge, inverse active row, `*` on the applied value, a filter on a prompt line. The panel's native-select substitute is dropped. |
-| B | First paint | **server-rendered `/`** (lean) | Kai would defer SSR; the no-JS recipient and the `?t` share are the win. |
-| C | Slack | **honest fold now** (lean) | Publishing an installable app is a separate distribution workstream for the user to call. |
-| D | Copy-link label | **`share`** (user, 2026-11-30) | Confirmation is `link copied`; the control produces a link, not a share sheet. |
-| E | Input | **`<textarea rows=1>`** (lean) | Adam would keep one line; the renderer supports newlines and a paste must not be eaten. |
+| A | Herd picker | **inline listbox** | The list in the page's material: `--surface`, 1px edge, inverse active row, `*` on the applied value, a filter on a prompt line. A native select was rejected: the list belongs to the page's own material. |
+| B | First paint | **server-rendered `/`** | The no-JS recipient and the `?t` share are the win. A static document rendered by the client was the alternative. |
+| C | Slack | **honest fold** | No public app exists; an installable Slack app is a separate distribution workstream. |
+| D | Copy-link label | **`share`** | Confirmation is `link copied`; the control produces a link, not a share sheet. |
+| E | Input | **`<textarea rows=1>`** | The renderer supports newlines and a paste must not be eaten; a single-line field would drop a pasted newline. |
 
-A and D are settled by the user's ruling that the lead's craft outranks the panel's simplifications. B, C and E remain leans for the Plan stop. If B changes to static, the no-JS floor is a `<noscript>` cow and the parity test moves to the API only.
+Each row is the shipped choice; the alternative named in its Note is what a later change reopens.
 
 ## Where this lives
 
-This is the tracked specification. `web/static/page.css` is the value source of truth for the tokens and `TestContrastTokens` parses it, so a token edited in one place and not the other fails the build. The panel records behind the decisions are working material, not shipped text.
+This is the tracked specification. `web/static/page.css` is the value source of truth for the tokens and `TestContrastTokens` parses it, so a token edited in one place and not the other fails the build. The icon and share-card files in `web/static/` are the published images; the document names them in its head.
