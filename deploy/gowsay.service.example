@@ -4,13 +4,13 @@
 #   useradd --system --user-group --home-dir /opt/gowsay.1mb.dev --shell /usr/sbin/nologin gowsay
 #   install -d -o gowsay -g gowsay -m 0755 /opt/gowsay.1mb.dev
 #   install -o root -g root -m 0755 gowsay /opt/gowsay.1mb.dev/gowsay
-#   install -o gowsay -g gowsay -m 600 env /opt/gowsay.1mb.dev/env
 #   sudo cp deploy/gowsay.service.example /etc/systemd/system/gowsay.service
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now gowsay
 #
-# The env file carries PORT, GOWSAY_COLUMNS, GOWSAY_PUBLIC_URL,
-# GOMEMLIMIT and SLACK_SIGNING_SECRET; README documents the contract.
+# The env file at /opt/gowsay.1mb.dev/env is required (PORT, GOWSAY_COLUMNS,
+# GOWSAY_PUBLIC_URL, GOMEMLIMIT, SLACK_SIGNING_SECRET); docs/DEPLOYMENT.md
+# has the procedure, and README documents the application variables.
 
 [Unit]
 Description=gowsay -- gowsay.1mb.dev
@@ -24,7 +24,9 @@ User=gowsay
 Group=gowsay
 WorkingDirectory=/opt/gowsay.1mb.dev
 ExecStart=/opt/gowsay.1mb.dev/gowsay serve
-EnvironmentFile=-/opt/gowsay.1mb.dev/env
+# Required, not optional: a missing file must fail the unit, not start it
+# without the signing secret or the memory limit.
+EnvironmentFile=/opt/gowsay.1mb.dev/env
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
