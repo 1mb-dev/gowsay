@@ -382,7 +382,7 @@ None of these are problematic for typical use (messages under 500 characters).
 
 ## Testing Strategy
 
-The project maintains 89.7% API coverage and 97.6% core rendering coverage through:
+The project maintains about 87% API coverage and 98% core rendering coverage through:
 
 **Unit Tests**: Core rendering logic
 ```go
@@ -512,7 +512,7 @@ The full source code is available on GitHub with comprehensive tests and documen
 - Language: Go 1.24+
 - Dependencies: 2 (go-runewidth, go-wordwrap)
 - Binary Size: 10.8MB
-- Test Coverage: 91% API, 97% core
+- Test Coverage: 87% API, 98% core
 - Lines of Code: ~2,500 (excluding tests)
 
 **Links**:

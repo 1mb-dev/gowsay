@@ -130,7 +130,7 @@ All config via environment variables:
 - **Handler tests**: HTTP endpoint behavior in `api/`
 - **Integration tests**: Full server lifecycle
 - **Edge cases**: Unicode, large inputs, concurrent requests
-- Coverage: 91% API, 97% cow rendering
+- Coverage: 87% API, 98% cow rendering
 
 ## Design Decisions
 
