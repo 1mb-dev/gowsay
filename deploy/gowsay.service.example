@@ -1,0 +1,59 @@
+# deploy/gowsay.service.example -- systemd unit for gowsay serving gowsay.1mb.dev.
+#
+# Install:
+#   useradd --system --user-group --home-dir /opt/gowsay.1mb.dev --shell /usr/sbin/nologin gowsay
+#   install -d -o gowsay -g gowsay -m 0755 /opt/gowsay.1mb.dev
+#   install -o root -g root -m 0755 gowsay /opt/gowsay.1mb.dev/gowsay
+#   install -o gowsay -g gowsay -m 600 env /opt/gowsay.1mb.dev/env
+#   sudo cp deploy/gowsay.service.example /etc/systemd/system/gowsay.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now gowsay
+#
+# The env file carries PORT, GOWSAY_COLUMNS, GOWSAY_PUBLIC_URL,
+# GOMEMLIMIT and SLACK_SIGNING_SECRET; README documents the contract.
+
+[Unit]
+Description=gowsay -- gowsay.1mb.dev
+Documentation=https://github.com/1mb-dev/gowsay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gowsay
+Group=gowsay
+WorkingDirectory=/opt/gowsay.1mb.dev
+ExecStart=/opt/gowsay.1mb.dev/gowsay serve
+EnvironmentFile=-/opt/gowsay.1mb.dev/env
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# The renderer's cost grows with the message, and GOMEMLIMIT (in env) keeps
+# the Go heap below its soft target. MemoryMax is the hard backstop: an
+# overrun restarts this unit instead of reaching the sibling services.
+MemoryMax=128M
+
+# The binary binds every interface; this confines every socket to loopback
+# so the unit holds even if the firewall is flushed. On a system whose
+# cgroup/BPF setup rejects these directives the unit fails to start; drop
+# both lines there and rely on the firewall.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=gowsay
+
+[Install]
+WantedBy=multi-user.target

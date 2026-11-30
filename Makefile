@@ -1,6 +1,9 @@
 # Change these variables as necessary.
 main_package_path = ./
 binary_name = gowsay
+# VERSION stamps the release into the linux binary; the tag landing after a
+# deploy is what the stamped value is checked against.
+VERSION ?= $(shell git describe --tags --always --dirty)
 
 # ==================================================================================== #
 # HELPERS
@@ -102,7 +105,7 @@ push: confirm audit no-dirty
 ## production/deploy: deploy the application to production
 .PHONY: production/deploy
 production/deploy: confirm audit no-dirty
-	GOOS=linux GOARCH=amd64 go build -ldflags='-s' -o=./bin/linux_amd64/${binary_name} ${main_package_path}
+	GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w -X main.version=$(VERSION)' -o=./bin/linux_amd64/${binary_name} ${main_package_path}
 
 .PHONY: setup
 setup: ## Bootstrap repo: install git hooks
