@@ -280,7 +280,7 @@ func TestPageLinksAssets(t *testing.T) {
 	srv := newPageServer(t)
 	body := fetchPage(t, srv, srv.URL+"/")
 	for _, want := range []string{
-		`<link rel="icon" href="/favicon.ico"`,
+		`<link rel="icon" href="/favicon.ico" sizes="16x16 32x32">`,
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
 		`<link rel="manifest" href="/site.webmanifest">`,
@@ -290,7 +290,9 @@ func TestPageLinksAssets(t *testing.T) {
 		`<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`,
 		`<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">`,
 		`<meta property="og:image" content="` + srv.URL + `/og.png">`,
+		`<meta property="og:image:alt" content="The gowsay wordmark above an ASCII cow saying moo, with the line 'an ASCII cow says what you type'.">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
+		`<meta name="twitter:image:alt" content="The gowsay wordmark above an ASCII cow saying moo, with the line 'an ASCII cow says what you type'.">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %q", want)
