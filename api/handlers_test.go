@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -226,6 +227,46 @@ func TestAPIMoo_JSONContentTypeWithCharset(t *testing.T) {
 	m := NewModule()
 	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader(`{"text":"hello"}`))
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+}
+
+func TestAPIMoo_RejectsOversizedQueryText(t *testing.T) {
+	m := NewModule()
+	q := url.QueryEscape(strings.Repeat("a", maxInputBytes+1))
+	req := httptest.NewRequest("GET", "/api/moo?text="+q, nil)
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestAPIMoo_RejectsOversizedQueryTextOnPost(t *testing.T) {
+	m := NewModule()
+	q := url.QueryEscape(strings.Repeat("a", maxInputBytes+1))
+	req := httptest.NewRequest("POST", "/api/moo?text="+q, strings.NewReader("cow=default"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestAPIMoo_AcceptsQueryTextAtTheLimit(t *testing.T) {
+	m := NewModule()
+	q := url.QueryEscape(strings.Repeat("a", maxInputBytes))
+	req := httptest.NewRequest("GET", "/api/moo?text="+q, nil)
 	w := httptest.NewRecorder()
 
 	m.APIMoo(w, req)
