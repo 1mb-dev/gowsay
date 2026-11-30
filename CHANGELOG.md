@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-11-30
+
 ### Added
 - 64 KiB request body limit on `/api/moo` and `/say`, and a 1-500 column clamp on the API and CLI.
 
