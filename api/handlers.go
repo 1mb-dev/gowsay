@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"mime"
 	"net/http"
 	"sort"
 	"strconv"
@@ -41,9 +43,22 @@ type HealthResponse struct {
 func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 	var req MooRequest
 
+	if r.ContentLength > maxRequestBodyBytes {
+		writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+
 	// Try to parse JSON body first
-	if r.Header.Get("Content-Type") == "application/json" && r.Method == "POST" {
+	if mediaType == "application/json" && r.Method == "POST" {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}

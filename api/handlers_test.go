@@ -217,6 +217,56 @@ func TestCORS(t *testing.T) {
 
 // Edge case and concurrency tests
 
+func TestAPIMoo_JSONContentTypeWithCharset(t *testing.T) {
+	m := NewModule()
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader(`{"text":"hello"}`))
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+}
+
+func TestAPIMoo_RejectsOversizedBody(t *testing.T) {
+	m := NewModule()
+	body := fmt.Sprintf(`{"text":"%s"}`, strings.Repeat("a", maxRequestBodyBytes))
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestAPIMoo_ClampsColumns(t *testing.T) {
+	m := NewModule()
+	req := httptest.NewRequest("POST", "/api/moo",
+		strings.NewReader(`{"text":"the quick brown fox jumps over the lazy dog and keeps running","columns":-5}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+	var resp MooResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	for _, line := range strings.Split(resp.Output, "\n") {
+		if len(line) > 44 {
+			t.Errorf("unclamped line width %d: %q", len(line), line)
+		}
+	}
+}
+
 func TestAPIMoo_Concurrent(t *testing.T) {
 	m := NewModule()
 
