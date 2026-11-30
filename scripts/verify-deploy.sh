@@ -17,10 +17,16 @@ fail() {
 	exit 1
 }
 
-# TLS, HSTS, redirect.
-curl -fsS --max-time 10 -o /dev/null "$BASE/" ||
-	fail "https://${HOST}/ does not answer with a verified certificate"
+# Readiness: the first request can wait on certificate issuance, so this
+# gates every check below. Success also proves the TLS chain verifies.
+page=""
+for _ in $(seq 1 30); do
+	if page=$(curl -fsS --max-time 5 "$BASE/" 2>/dev/null); then break; fi
+	sleep 2
+done
+[ -n "$page" ] || fail "https://${HOST}/ never answered with a verified certificate"
 
+# HSTS and the HTTP redirect.
 curl -fsSI --max-time 10 "$BASE/" | grep -qi '^strict-transport-security:' ||
 	fail "no Strict-Transport-Security header"
 
@@ -29,21 +35,14 @@ case "$code" in
 301 | 302 | 307 | 308) ;;
 *) fail "http://${HOST}/ returned ${code}, not a redirect" ;;
 esac
-location=$(curl -sSI --max-time 10 "http://${HOST}/" | awk 'tolower($1) == "location:" {print $2}' | tr -d '\r')
+location=$(curl -sSI --max-time 10 "http://${HOST}/" | awk 'tolower($1) == "location:" {print $2}' | tr -d '\r' || true)
 case "$location" in
 https://*) ;;
 *) fail "http://${HOST}/ redirects to '${location}'" ;;
 esac
 
-# Health: version and Slack auth configured. Retried because the first
-# request can wait on certificate issuance.
-health=""
-for _ in $(seq 1 30); do
-	if health=$(curl -fsS --max-time 5 "$BASE/health" 2>/dev/null); then break; fi
-	sleep 2
-done
-[ -n "$health" ] || fail "/health never returned 200"
-
+# Health: version and Slack auth configured.
+health=$(curl -fsS --max-time 5 "$BASE/health") || fail "/health did not return 200"
 case "$health" in
 *'"say":"enabled"'*) ;;
 *) fail "/health reports ${health} -- SLACK_SIGNING_SECRET is missing or empty" ;;
@@ -54,7 +53,6 @@ case "$health" in
 esac
 
 # The page and its canonical.
-page=$(curl -fsS --max-time 10 "$BASE/") || fail "/ did not return 200"
 printf '%s' "$page" | grep -qF "rel=\"canonical\" href=\"${BASE}/\"" ||
 	fail "page canonical is not ${BASE}/"
 printf '%s' "$page" | grep -qF 'moo.' ||
@@ -80,8 +78,8 @@ check_asset() {
 	/*) url="${BASE}${url}" ;;
 	*) url="${BASE}/${url}" ;;
 	esac
-	actual=$(curl -fsSI --max-time 10 "$url" | awk -F': *' 'tolower($1) == "content-type" {print tolower($2); exit}' | tr -d '\r')
-	[ -n "$actual" ] || fail "asset ${url} has no Content-Type"
+	actual=$(curl -fsSI --max-time 10 "$url" 2>/dev/null | awk -F': *' 'tolower($1) == "content-type" {print tolower($2); exit}' | tr -d '\r' || true)
+	[ -n "$actual" ] || fail "asset ${url} is missing or has no Content-Type"
 	case "$actual" in
 	"${expected}" | "${expected};"*) ;;
 	*) fail "asset ${url} is ${actual}, expected ${expected}" ;;
@@ -97,11 +95,14 @@ while IFS= read -r url; do
 	check_asset "$url"
 done <<<"$urls"
 
+# The PWA icons appear only in the manifest, so this is their only check.
 manifest=$(curl -fsS --max-time 10 "$BASE/site.webmanifest") ||
 	fail "site.webmanifest did not return 200"
-for icon in $(printf '%s' "$manifest" | grep -oE '"src":"[^"]+"' | sed -E 's/^"src":"//; s/"$//'); do
+icons=$(printf '%s' "$manifest" | grep -oE '"src":[[:space:]]*"[^"]+"' | sed -E 's/^"src":[[:space:]]*"//; s/"$//' || true)
+[ -n "$icons" ] || fail "site.webmanifest lists no icons"
+while IFS= read -r icon; do
 	check_asset "$icon"
-done
+done <<<"$icons"
 
 # API.
 out=$(curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' \
