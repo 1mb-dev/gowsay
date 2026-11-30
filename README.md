@@ -201,7 +201,7 @@ Build and run with Docker:
 docker build -t gowsay .
 
 # Run container (loopback only; put a proxy in front for public traffic)
-docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET="$SLACK_SIGNING_SECRET" gowsay
+docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET gowsay
 
 # Or use docker compose
 docker compose up
@@ -209,7 +209,7 @@ docker compose up
 
 Docker image details:
 - Multi-stage build using Go 1.24
-- Final image uses scratch base (~11MB including embedded web assets)
+- Final image uses scratch base (~9.5MB including embedded web assets)
 - Default command runs server mode
 - Can override for CLI: `docker run gowsay --help`
 

@@ -273,7 +273,7 @@ The tradeoff is that UI updates require recompiling, but for a small project, th
 - Deployment is simpler (one artifact to build, version, and distribute)
 - No service discovery or inter-process communication
 - Shared code naturally stays shared
-- Docker image is ~11MB (scratch base + binary)
+- Docker image is ~9.5MB (scratch base + binary)
 
 **Cost**: Can't independently scale CLI vs API. Can't deploy different versions simultaneously.
 
@@ -425,10 +425,10 @@ func TestServerIntegration(t *testing.T) {
 ### Docker
 ```bash
 docker build -t gowsay .
-docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET="$SLACK_SIGNING_SECRET" gowsay
+docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET gowsay
 ```
 
-Multi-stage build produces ~11MB image (Go 1.24 builder → scratch base).
+Multi-stage build produces ~9.5MB image (Go 1.24 builder → scratch base).
 
 ### Binary Distribution
 ```bash

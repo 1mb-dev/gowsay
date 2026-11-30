@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `api.Health` and `api.GetBanner` take an additional argument, breaking external importers.
 
 ### Fixed
+- `/say` and `/api/moo` reject a malformed form body with 400.
 - Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>`, so a message cannot close the code fence.
 
 ## [2.0.3] - 2026-11-30
