@@ -531,13 +531,13 @@ func TestRenderBalloonWidths(t *testing.T) {
 }
 
 func TestRenderCowKeepsAngleBrackets(t *testing.T) {
-	for _, name := range []string{"cheese", "daemon", "milk", "turkey", "dragon-and-cow"} {
-		out := Render([]string{"x"}, name, "", ActionSay, 40)
-		if !strings.Contains(out, "<") {
-			t.Errorf("%s: art should keep its literal <", name)
-		}
+	for name, art := range cows {
+		out := renderCow(&Face{Eyes: "o", Tongue: " ", Thoughts: "\\", cowfile: name})
 		if strings.Contains(out, "&lt;") || strings.Contains(out, "&gt;") || strings.Contains(out, "&amp;") {
 			t.Errorf("%s: art was entity-encoded", name)
+		}
+		if strings.Contains(art, "<") != strings.Contains(out, "<") {
+			t.Errorf("%s: a literal < was lost or invented", name)
 		}
 	}
 }
