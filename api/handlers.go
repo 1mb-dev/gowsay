@@ -4,14 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"mime"
 	"net/http"
 	"sort"
 	"strconv"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
-	"github.com/1mb-dev/gowsay/v2/web"
 )
 
 // MooRequest represents a request to generate cowsay
@@ -173,13 +171,4 @@ func writeJSON(w http.ResponseWriter, data interface{}, statusCode int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	_ = json.NewEncoder(w).Encode(data)
-}
-
-// ServeWeb serves the web UI
-func ServeWeb() http.Handler {
-	fsys, err := fs.Sub(web.Files, ".")
-	if err != nil {
-		panic(err)
-	}
-	return http.FileServer(http.FS(fsys))
 }

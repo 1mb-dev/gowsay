@@ -262,26 +262,6 @@ func TestServerIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("WebUI", func(t *testing.T) {
-		resp, err := client.Get(baseURL + "/")
-		if err != nil {
-			t.Fatalf("Failed to call /: %v", err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		if resp.StatusCode != http.StatusOK {
-			t.Errorf("Expected status 200, got %d", resp.StatusCode)
-		}
-
-		body, _ := io.ReadAll(resp.Body)
-		htmlContent := string(body)
-
-		// Check for key elements in the web UI
-		if !strings.Contains(htmlContent, "gowsay") {
-			t.Error("Web UI should contain 'gowsay'")
-		}
-	})
-
 	t.Run("CORS_Preflight", func(t *testing.T) {
 		req, _ := http.NewRequest("OPTIONS", baseURL+"/api/moo", nil)
 		req.Header.Set("Origin", "http://example.com")
