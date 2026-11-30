@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -259,8 +261,48 @@ func TestAPIMoo_RejectsOversizedChunkedBody(t *testing.T) {
 	}
 }
 
-func TestAPIMoo_ClampsColumns(t *testing.T) {
+func TestAPIMoo_ChunkedFormOversized(t *testing.T) {
 	m := NewModule()
+	body := "text=" + strings.Repeat("a", maxRequestBodyBytes)
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader(body))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestAPIMoo_Multipart(t *testing.T) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("text", "hello multipart")
+	_ = mw.Close()
+
+	req := httptest.NewRequest("POST", "/api/moo", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+
+	m := &Module{token: "test", columns: 40}
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+	var resp MooResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !strings.Contains(resp.Output, "hello multipart") {
+		t.Errorf("output does not contain the submitted text: %s", resp.Output)
+	}
+}
+
+func TestAPIMoo_ClampsColumns(t *testing.T) {
+	m := &Module{token: "test", columns: 40}
 	req := httptest.NewRequest("POST", "/api/moo",
 		strings.NewReader(`{"text":"the quick brown fox jumps over the lazy dog and keeps running","columns":-5}`))
 	req.Header.Set("Content-Type", "application/json")

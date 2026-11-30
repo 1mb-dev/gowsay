@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,6 +142,7 @@ func TestModule_GowsayRejectsOversizedBody(t *testing.T) {
 	m := &Module{token: "test", columns: 40}
 	body := "text=" + strings.Repeat("a", maxRequestBodyBytes)
 	req := httptest.NewRequest("POST", "/say", strings.NewReader(body))
+	req.ContentLength = -1
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 
@@ -147,6 +150,28 @@ func TestModule_GowsayRejectsOversizedBody(t *testing.T) {
 
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestModule_GowsayMultipart(t *testing.T) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("token", "test")
+	_ = mw.WriteField("text", "hellomultipart")
+	_ = mw.Close()
+
+	req := httptest.NewRequest("POST", "/say", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+
+	m := &Module{token: "test", columns: 40}
+	m.Gowsay(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+	if !strings.Contains(w.Body.String(), "hellomultipart") {
+		t.Errorf("response does not contain the submitted text: %s", w.Body.String())
 	}
 }
 

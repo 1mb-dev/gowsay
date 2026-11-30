@@ -39,6 +39,17 @@ type HealthResponse struct {
 	Version string `json:"version"`
 }
 
+// parseForm parses the request body for its content type. ParseMultipartForm
+// returns ErrNotMultipart for urlencoded bodies before surfacing the form error,
+// so urlencoded and multipart are dispatched explicitly.
+func parseForm(r *http.Request) error {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "multipart/form-data" {
+		return r.ParseMultipartForm(maxRequestBodyBytes)
+	}
+	return r.ParseForm()
+}
+
 // APIMoo handles /api/moo endpoint - accepts both JSON and query params
 func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 	var req MooRequest
@@ -64,7 +75,7 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		// Fall back to query parameters or form data
-		if err := r.ParseForm(); err != nil {
+		if err := parseForm(r); err != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(err, &maxErr) {
 				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
