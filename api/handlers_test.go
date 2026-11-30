@@ -276,6 +276,34 @@ func TestAPIMoo_AcceptsQueryTextAtTheLimit(t *testing.T) {
 	}
 }
 
+func TestAPIMoo_IgnoresQueryTextOnJSONPost(t *testing.T) {
+	m := NewModule()
+	q := url.QueryEscape(strings.Repeat("a", maxInputBytes+1))
+	req := httptest.NewRequest("POST", "/api/moo?text="+q, strings.NewReader(`{"text":"hi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+}
+
+func TestAPIMoo_CapsNormalizedQueryText(t *testing.T) {
+	m := NewModule()
+	// The decoded value is exactly at the limit, but each 0xFF is its own
+	// invalid run and normalises to U+FFFD (3 bytes), doubling the text.
+	req := httptest.NewRequest("GET", "/api/moo?text="+strings.Repeat("%FFa", maxInputBytes/2), nil)
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
 func TestAPIMoo_RejectsOversizedBody(t *testing.T) {
 	m := NewModule()
 	body := fmt.Sprintf(`{"text":"%s"}`, strings.Repeat("a", maxRequestBodyBytes))

@@ -59,16 +59,6 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 
-	// The cap above wraps r.Body only; a query string is unbounded by it.
-	// Cap query text the way the page clamps ?t, whatever the method, so one
-	// anonymous request cannot drive the renderer to its most expensive case.
-	if v := r.URL.Query().Get(fieldText); len(v) > maxInputBytes {
-		writeJSONError(w,
-			fmt.Sprintf("text in the query is limited to %d bytes; send larger text in a POST body", maxInputBytes),
-			http.StatusRequestEntityTooLarge)
-		return
-	}
-
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 
 	// Try to parse JSON body first
@@ -91,6 +81,16 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeJSONError(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		// The reader above caps a body; only a query-sourced value can exceed
+		// the page's limit. Normalise first: invalid UTF-8 expands to U+FFFD,
+		// so the raw length understates what renders.
+		if r.PostFormValue(fieldText) == "" &&
+			len(normalizeText(r.URL.Query().Get(fieldText))) > maxInputBytes {
+			writeJSONError(w,
+				fmt.Sprintf("text in the query is limited to %d bytes; send larger text in a POST body", maxInputBytes),
+				http.StatusRequestEntityTooLarge)
 			return
 		}
 		req.Text = r.FormValue("text")
