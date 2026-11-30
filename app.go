@@ -155,8 +155,8 @@ func runServer() {
 
 	m := api.NewModule()
 
-	// Legacy Slack endpoint (backward compatibility, with CORS for consistency)
-	http.HandleFunc("/say", api.CORS(m.Gowsay))
+	// Legacy Slack endpoint (server-to-server; no browser origin needs it)
+	http.HandleFunc("/say", m.Gowsay)
 
 	// New API endpoints (with CORS)
 	http.HandleFunc("/api/moo", api.CORS(m.APIMoo))
