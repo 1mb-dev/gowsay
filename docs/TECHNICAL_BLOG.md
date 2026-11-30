@@ -425,7 +425,7 @@ func TestServerIntegration(t *testing.T) {
 ### Docker
 ```bash
 docker build -t gowsay .
-docker run -p 9000:9000 gowsay
+docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET="$SLACK_SIGNING_SECRET" gowsay
 ```
 
 Multi-stage build produces ~11MB image (Go 1.24 builder → scratch base).
