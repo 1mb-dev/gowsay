@@ -468,7 +468,7 @@ func TestWrapLines(t *testing.T) {
 			}
 			for _, line := range got {
 				w := runewidth.StringWidth(line)
-				if w > tt.columns && !(tt.soft && utf8.RuneCountInString(line) == 1) {
+				if w > tt.columns && (!tt.soft || utf8.RuneCountInString(line) != 1) {
 					t.Errorf("line %q is %d cells, over columns=%d", line, w, tt.columns)
 				}
 			}
