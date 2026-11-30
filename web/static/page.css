@@ -146,10 +146,11 @@ code { font: inherit; }
   .acts { margin-left: 0; flex-basis: 100%; gap: var(--s4); }
   .picker ul { max-height: 15rem; }
 }
-/* 44 px targets on touch at any width: an iPad at 768 px is coarse, and its
-   rows would otherwise be 28 px. The width query keeps the phone behaviour
-   for a narrow window with a fine pointer. */
-@media (max-width: 480px), (pointer: coarse) {
+/* 44 px targets where a coarse pointer is available at any width: an iPad at
+   768 px is touch, and a touchscreen laptop reports a fine primary pointer but
+   still has a finger that can hit a 28 px row. The width query keeps the phone
+   behaviour for a narrow window with a fine pointer. */
+@media (max-width: 480px), (any-pointer: coarse) {
   button { min-height: 44px; display: inline-flex; align-items: center; }
   .trigger { align-items: center; }
   .picker li { min-height: 2.75rem; }
