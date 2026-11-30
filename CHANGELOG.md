@@ -16,14 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/say` accepts `POST` only.
 - `api.Health` and `api.GetBanner` take an additional argument, breaking external importers.
 - Text wraps by display width; CJK and long tokens break across lines.
-- `/say` joins the message into one paragraph; explicit line breaks are preserved. The CLI still treats each argument as its own line.
+- `/say` joins the message into one text block instead of one balloon line per word. The CLI still treats each argument as its own line.
 - Cow rendering substitutes placeholders directly.
 
 ### Fixed
 - `/say` and `/api/moo` reject malformed form data with 400.
 - Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>`, so a message cannot close the code fence.
 - `<` in cow art renders literally instead of `&lt;`.
-- An empty message draws a closed balloon instead of a one-character border.
+- `Render(nil)` draws a full balloon around the fallback message instead of a one-character border.
 
 ## [2.0.3] - 2026-11-30
 

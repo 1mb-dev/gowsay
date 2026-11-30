@@ -167,7 +167,7 @@ func Render(text []string, cowName, mood, action string, columns int) string {
 ```
 
 This function is:
-- **Pure**: No side effects. The same input produces the same output; empty input picks a random message
+- **Pure**: No side effects. The same non-empty input produces the same output; empty input picks a random message
 - **Testable**: Easy to verify with table-driven tests
 - **Reusable**: CLI, API, and web handlers all call this function
 
