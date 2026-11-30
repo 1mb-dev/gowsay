@@ -112,7 +112,7 @@ func wrapLines(s string, columns int) []string {
 		// draw an empty balloon line. A line of spaces keeps one empty part.
 		kept := parts[:0]
 		for _, p := range parts {
-			if strings.TrimSpace(p) != "" {
+			if strings.Trim(p, " ") != "" {
 				kept = append(kept, p)
 			}
 		}

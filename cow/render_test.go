@@ -454,6 +454,7 @@ func TestWrapLines(t *testing.T) {
 		{"wide rune at one column", "你好", 1, []string{"你", "好"}, true},
 		{"space at one column", "a b", 1, []string{"a", "b"}, false},
 		{"spaces only at one column", "   ", 1, []string{""}, false},
+		{"ideographic space", "　", 40, []string{"　"}, false},
 		{"empty", "", 40, []string{""}, false},
 		{"zwj emoji", zwjFamily() + " ok", 40, []string{zwjFamily() + " ok"}, false},
 	}
