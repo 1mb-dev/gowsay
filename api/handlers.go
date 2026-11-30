@@ -115,9 +115,17 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		req.Mood = cow.RandomMood()
 	}
 
+	req.Text = normalizeText(req.Text)
+
 	// Validate
 	if req.Text == "" {
 		writeJSONError(w, "text parameter is required", http.StatusBadRequest)
+		return
+	}
+	if len(req.Text) > maxInputBytes && req.Columns < minColumnsForLargeBody {
+		writeJSONError(w,
+			fmt.Sprintf("columns must be at least %d for text over %d bytes", minColumnsForLargeBody, maxInputBytes),
+			http.StatusBadRequest)
 		return
 	}
 	if !cow.Exists(req.Cow) {

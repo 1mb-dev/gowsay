@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"io"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -132,6 +133,16 @@ func TestPageServerRendersCow(t *testing.T) {
 			want:  cow.Render([]string{"moo."}, "default", "", cow.ActionSay, 40),
 		},
 		{
+			name:  "crlf is normalised before rendering",
+			query: "?t=a%0D%0Ab",
+			want:  cow.Render([]string{"a\nb"}, "default", "", cow.ActionSay, 40),
+		},
+		{
+			name:  "invalid utf-8 becomes a replacement character",
+			query: "?t=a%FFb",
+			want:  cow.Render([]string{"a�b"}, "default", "", cow.ActionSay, 40),
+		},
+		{
 			name: "literal balloon",
 			want: defaultBalloon,
 		},
@@ -144,6 +155,37 @@ func TestPageServerRendersCow(t *testing.T) {
 			want := escapeArt(tt.want)
 			if got != want {
 				t.Errorf("art bytes = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestPageClampsText: the URL is attacker-shaped and the renderer is not free,
+// so the page truncates on a rune boundary before rendering. The field shows
+// exactly what was rendered.
+func TestPageClampsText(t *testing.T) {
+	srv := newPageServer(t)
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{"under the cap", strings.Repeat("a", 8191), strings.Repeat("a", 8191)},
+		{"at the cap", strings.Repeat("a", 8192), strings.Repeat("a", 8192)},
+		{"over the cap", strings.Repeat("a", 8193), strings.Repeat("a", 8192)},
+		// A 4-byte rune straddling the boundary is dropped whole.
+		{"straddling rune", strings.Repeat("a", 8190) + "😀", strings.Repeat("a", 8190)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := fetchPage(t, srv, srv.URL+"/?t="+url.QueryEscape(tt.text))
+			want := escapeArt(cow.Render([]string{tt.want}, "default", "", cow.ActionSay, 40))
+			if got := artOf(t, body); got != want {
+				t.Errorf("art is not the render of the truncated text")
+			}
+			if !strings.Contains(body, ">"+tt.want+"</textarea>") {
+				t.Error("the field does not carry the truncated text")
 			}
 		})
 	}

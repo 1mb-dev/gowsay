@@ -34,7 +34,9 @@ func (m *Module) Page() http.HandlerFunc {
 			action = cow.ActionSay
 		}
 
-		text := q.Get("t")
+		// Clamped on the same boundary the page enforces: a shared link can
+		// carry more than the page will send, and the URL is attacker-shaped.
+		text := clampBytes(normalizeText(q.Get("t")), maxInputBytes)
 		said := text
 		if said == "" {
 			said = defaultText
