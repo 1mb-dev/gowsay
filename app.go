@@ -243,9 +243,10 @@ func runServer() {
 func routes(m *api.Module) *http.ServeMux {
 	mux := http.NewServeMux()
 
-	// Slack endpoint (server-to-server; signature-verified)
+	// Slack endpoint (server-to-server; signature-verified). The method is part
+	// of the pattern, so the mux answers other methods with 405 and an Allow
+	// header itself.
 	mux.HandleFunc("POST /say", m.Gowsay)
-	mux.HandleFunc("/say", methodNotAllowed)
 
 	// API endpoints
 	mux.HandleFunc("/api/moo", api.CORS(m.APIMoo))
@@ -258,11 +259,4 @@ func routes(m *api.Module) *http.ServeMux {
 	mux.HandleFunc("GET /{$}", m.Page())
 
 	return mux
-}
-
-// methodNotAllowed answers methods other than POST on /say. The /say pattern
-// exists so the root file server does not answer GET /say with a 404.
-func methodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Allow", http.MethodPost)
-	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
