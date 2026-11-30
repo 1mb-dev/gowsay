@@ -8,7 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- 64 KiB request body limit and a 1-500 column clamp on the API and CLI.
+- 64 KiB request body limit on `/api/moo` and `/say`, and a 1-500 column clamp on the API and CLI.
+
+### Changed
+- `/say` no longer sends CORS headers.
 
 ### Fixed
 - `-r` and the random API could pick `sodomized-sheep`, which is listed but has no definition, about 1 time in 49. The list, the README and the defined cows now match.
