@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,6 +21,10 @@ import (
 
 var version = "devel"
 
+// stdinMaxLine bounds one stdin line. Per line and local-only; the HTTP
+// endpoints cap a whole body at 64 KiB. Total stdin is not capped.
+const stdinMaxLine = 1 << 20
+
 func main() {
 	// Check if first argument is "serve"
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
@@ -28,69 +33,78 @@ func main() {
 	}
 
 	// Run CLI mode
-	runCLI()
+	os.Exit(runCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-func runCLI() {
+func runCLI(args []string, stdin *os.File, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("gowsay", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
 	// Define CLI flags
 	var (
-		cowName = flag.String("c", "default", "Cow name to use")
-		mood    = flag.String("m", "", "Mood (borg, dead, greedy, paranoid, stoned, tired, wired, young)")
-		think   = flag.Bool("t", false, "Think instead of say")
-		list    = flag.Bool("l", false, "List available cows and moods")
-		random  = flag.Bool("r", false, "Random cow and mood")
-		columns = flag.Int("w", 40, "Column width for text wrapping")
-		showVer = flag.Bool("v", false, "Show version")
+		cowName = fs.String("c", "default", "Cow name to use")
+		mood    = fs.String("m", "", "Mood (borg, dead, greedy, paranoid, stoned, tired, wired, young)")
+		think   = fs.Bool("t", false, "Think instead of say")
+		list    = fs.Bool("l", false, "List available cows and moods")
+		random  = fs.Bool("r", false, "Random cow and mood")
+		columns = fs.Int("w", 40, "Column width for text wrapping")
+		showVer = fs.Bool("v", false, "Show version")
 	)
 
-	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "gowsay %s - cowsay implementation in Go\n\n", version)
-		fmt.Fprintf(os.Stderr, "Usage:\n")
-		fmt.Fprintf(os.Stderr, "  gowsay [options] [message...]\n")
-		fmt.Fprintf(os.Stderr, "  echo \"message\" | gowsay [options]\n")
-		fmt.Fprintf(os.Stderr, "  gowsay serve                    Start HTTP server\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		flag.PrintDefaults()
+	fs.Usage = func() {
+		writef(stderr, "gowsay %s - cowsay implementation in Go\n\n", version)
+		writef(stderr, "Usage:\n")
+		writef(stderr, "  gowsay [options] [message...]\n")
+		writef(stderr, "  echo \"message\" | gowsay [options]\n")
+		writef(stderr, "  gowsay serve                    Start HTTP server\n\n")
+		writef(stderr, "Options:\n")
+		fs.PrintDefaults()
 	}
 
-	flag.Parse()
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
 	// Show version
 	if *showVer {
-		fmt.Printf("gowsay %s\n", version)
-		os.Exit(0)
+		writef(stdout, "gowsay %s\n", version)
+		return 0
 	}
 
 	// List cows and moods
 	if *list {
 		cows := cow.List()
 		sort.Strings(cows)
-		fmt.Println("Available cows:")
+		writef(stdout, "Available cows:\n")
 		for _, c := range cows {
-			fmt.Printf("  %s\n", c)
+			writef(stdout, "  %s\n", c)
 		}
-		fmt.Println("\nAvailable moods:")
+		writef(stdout, "\nAvailable moods:\n")
 		moods := cow.ListMoods()
 		sort.Strings(moods)
 		for _, m := range moods {
-			fmt.Printf("  %s\n", m)
+			writef(stdout, "  %s\n", m)
 		}
-		os.Exit(0)
+		return 0
 	}
 
 	// Get message text
-	var text []string
-	args := flag.Args()
+	text := fs.Args()
 
-	if len(args) > 0 {
-		// Use command line arguments
-		text = args
-	} else {
+	if len(text) == 0 {
 		// Read from stdin
-		text = readStdin()
+		var err error
+		text, err = readStdin(stdin)
+		if err != nil {
+			writef(stderr, "Error reading stdin: %v\n", err)
+			return 1
+		}
 		if len(text) == 0 {
-			flag.Usage()
-			os.Exit(1)
+			fs.Usage()
+			return 1
 		}
 	}
 
@@ -102,14 +116,14 @@ func runCLI() {
 
 	// Validate cow exists
 	if !cow.Exists(*cowName) {
-		fmt.Fprintf(os.Stderr, "Error: cow '%s' not found\n", *cowName)
-		os.Exit(1)
+		writef(stderr, "Error: cow '%s' not found\n", *cowName)
+		return 1
 	}
 
 	// Validate mood if specified
 	if *mood != "" && !cow.MoodExists(*mood) {
-		fmt.Fprintf(os.Stderr, "Error: mood '%s' not found\n", *mood)
-		os.Exit(1)
+		writef(stderr, "Error: mood '%s' not found\n", *mood)
+		return 1
 	}
 
 	// Determine action
@@ -119,31 +133,47 @@ func runCLI() {
 	}
 
 	// Render and output
-	output := cow.Render(text, *cowName, *mood, action, *columns)
-	fmt.Print(output)
+	writef(stdout, "%s", cow.Render(text, *cowName, *mood, action, *columns))
+	return 0
 }
 
-func readStdin() []string {
-	stat, err := os.Stdin.Stat()
+// The discarded write error is deliberate: writing to stdout or stderr has no
+// recovery path.
+func writef(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format, args...)
+}
+
+// A terminal (character device) yields nil, nil, not an error, so the caller
+// prints usage instead of blocking on input.
+func readStdin(f *os.File) ([]string, error) {
+	stat, err := f.Stat()
 	if err != nil {
-		return nil
+		return nil, err
+	}
+	if stat.Mode()&os.ModeCharDevice != 0 {
+		return nil, nil
 	}
 
-	// Check if stdin is a pipe or has data
-	if (stat.Mode() & os.ModeCharDevice) == 0 {
-		var lines []string
-		scanner := bufio.NewScanner(os.Stdin)
-		for scanner.Scan() {
-			lines = append(lines, scanner.Text())
+	var lines []string
+	scanner := bufio.NewScanner(f)
+	// The buffer holds the line plus its delimiter; CRLF is two bytes, so the
+	// scanner gets two bytes of headroom and the length check keeps the
+	// content cap exact for either ending.
+	scanner.Buffer(make([]byte, 0, 64<<10), stdinMaxLine+2)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if len(line) > stdinMaxLine {
+			return nil, fmt.Errorf("line exceeds %d bytes", stdinMaxLine)
 		}
-		if err := scanner.Err(); err != nil && err != io.EOF {
-			fmt.Fprintf(os.Stderr, "Error reading stdin: %v\n", err)
-			os.Exit(1)
-		}
-		return lines
+		lines = append(lines, line)
 	}
-
-	return nil
+	if err := scanner.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return nil, fmt.Errorf("line exceeds %d bytes", stdinMaxLine)
+		}
+		return nil, err
+	}
+	return lines, nil
 }
 
 func runServer() {
@@ -160,22 +190,10 @@ func runServer() {
 		slog.Info("/say auth", "mode", "slack-signature")
 	}
 
-	// Slack endpoint (server-to-server; signature-verified)
-	http.HandleFunc("POST /say", m.Gowsay)
-	http.HandleFunc("/say", methodNotAllowed)
-
-	// New API endpoints (with CORS)
-	http.HandleFunc("/api/moo", api.CORS(m.APIMoo))
-	http.HandleFunc("/api/cows", api.CORS(m.APICows))
-	http.HandleFunc("/api/moods", api.CORS(m.APIMoods))
-	http.HandleFunc("/health", api.CORS(api.Health(version, m.SayStatus())))
-
-	// Web UI - serve at root
-	http.Handle("/", api.ServeWeb())
+	mux := routes(m)
 
 	fmt.Println(api.GetBanner(version, m.SayStatus()))
-	slog.Info("routes registered",
-		"endpoints", []string{"/", "POST /say", "/api/moo", "/api/cows", "/api/moods", "/health"})
+	slog.Info("routes registered")
 
 	// Get port from environment or use default
 	port := os.Getenv("PORT")
@@ -185,6 +203,7 @@ func runServer() {
 
 	server := &http.Server{
 		Addr:         ":" + port,
+		Handler:      mux,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -217,6 +236,27 @@ func runServer() {
 	}
 
 	slog.Info("server stopped")
+}
+
+// The one route table: the server serves it and tests register it, so the two
+// cannot drift.
+func routes(m *api.Module) *http.ServeMux {
+	mux := http.NewServeMux()
+
+	// Slack endpoint (server-to-server; signature-verified)
+	mux.HandleFunc("POST /say", m.Gowsay)
+	mux.HandleFunc("/say", methodNotAllowed)
+
+	// API endpoints
+	mux.HandleFunc("/api/moo", api.CORS(m.APIMoo))
+	mux.HandleFunc("/api/cows", api.CORS(m.APICows))
+	mux.HandleFunc("/api/moods", api.CORS(m.APIMoods))
+	mux.HandleFunc("/health", api.CORS(api.Health(version, m.SayStatus())))
+
+	// Web UI - serve at root
+	mux.Handle("/", api.ServeWeb())
+
+	return mux
 }
 
 // methodNotAllowed answers methods other than POST on /say. The /say pattern

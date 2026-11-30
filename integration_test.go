@@ -2,16 +2,13 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,29 +31,13 @@ func signIntegrationRequest(t *testing.T, req *http.Request, body []byte) {
 
 // TestServerIntegration tests the full HTTP server with all endpoints
 func TestServerIntegration(t *testing.T) {
-	// Set up test environment
-	_ = os.Setenv("SLACK_SIGNING_SECRET", integrationSecret)
-	_ = os.Setenv("GOWSAY_COLUMNS", "40")
-	_ = os.Setenv("PORT", "9999")
-	defer func() { _ = os.Unsetenv("SLACK_SIGNING_SECRET") }()
-	defer func() { _ = os.Unsetenv("GOWSAY_COLUMNS") }()
-	defer func() { _ = os.Unsetenv("PORT") }()
+	// NewModule reads the secret at construction; set it first.
+	t.Setenv("SLACK_SIGNING_SECRET", integrationSecret)
 
-	// Create API module and setup routes
 	module := api.NewModule()
-	mux := http.NewServeMux()
 
-	// Register API routes
-	mux.Handle("/api/moo", api.CORS(http.HandlerFunc(module.APIMoo)))
-	mux.Handle("/api/cows", api.CORS(http.HandlerFunc(module.APICows)))
-	mux.Handle("/api/moods", api.CORS(http.HandlerFunc(module.APIMoods)))
-	mux.Handle("/health", api.Health("test", module.SayStatus()))
-	mux.Handle("POST /say", http.HandlerFunc(module.Gowsay))
-	mux.HandleFunc("/say", methodNotAllowed)
-	mux.Handle("/", api.ServeWeb())
-
-	// Create test server
-	server := httptest.NewServer(mux)
+	// Production route table, not a copy.
+	server := httptest.NewServer(routes(module))
 	defer server.Close()
 
 	client := server.Client()
@@ -73,9 +54,15 @@ func TestServerIntegration(t *testing.T) {
 			t.Errorf("Expected status 200, got %d", resp.StatusCode)
 		}
 
-		body, _ := io.ReadAll(resp.Body)
-		if !strings.Contains(string(body), "version") {
-			t.Errorf("Health response should contain version info")
+		var health api.HealthResponse
+		if err := json.NewDecoder(resp.Body).Decode(&health); err != nil {
+			t.Fatalf("Failed to decode health: %v", err)
+		}
+		if health.Version == "" {
+			t.Error("Health response should contain version info")
+		}
+		if health.Say != "enabled" {
+			t.Errorf("Health say = %q, want enabled", health.Say)
 		}
 	})
 
@@ -244,6 +231,9 @@ func TestServerIntegration(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("signed POST /say: expected 200, got %d. Body: %s", resp.StatusCode, out)
 		}
+		if acao := resp.Header.Get("Access-Control-Allow-Origin"); acao != "" {
+			t.Errorf("POST /say sets Access-Control-Allow-Origin = %q, want none", acao)
+		}
 		if !strings.Contains(string(out), "hello") || !strings.Contains(string(out), "integration") {
 			t.Errorf("signed POST /say response does not contain the submitted text: %s", out)
 		}
@@ -311,92 +301,4 @@ func TestServerIntegration(t *testing.T) {
 			t.Error("Expected CORS headers in preflight response")
 		}
 	})
-}
-
-// waitForServer polls the server URL until it responds or timeout is reached
-func waitForServer(url string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	client := &http.Client{Timeout: 1 * time.Second}
-
-	for time.Now().Before(deadline) {
-		resp, err := client.Get(url)
-		if err == nil {
-			_ = resp.Body.Close()
-			return nil
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return fmt.Errorf("server did not start within %v", timeout)
-}
-
-// TestServerLifecycle tests server startup and graceful shutdown
-func TestServerLifecycle(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping lifecycle test in short mode")
-	}
-
-	// Set up environment
-	_ = os.Setenv("PORT", "19999")
-	defer func() { _ = os.Unsetenv("PORT") }()
-
-	// Create a context with timeout
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	// Start server in goroutine
-	serverDone := make(chan error, 1)
-	go func() {
-		// This simulates what runServer() does
-		module := api.NewModule()
-		mux := http.NewServeMux()
-
-		mux.Handle("/api/moo", api.CORS(http.HandlerFunc(module.APIMoo)))
-		mux.Handle("/health", api.Health("test", "disabled"))
-
-		srv := &http.Server{
-			Addr:    ":19999",
-			Handler: mux,
-		}
-
-		go func() {
-			<-ctx.Done()
-			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer shutdownCancel()
-			_ = srv.Shutdown(shutdownCtx)
-		}()
-
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			serverDone <- err
-		}
-		close(serverDone)
-	}()
-
-	// Wait for server to start using polling
-	if err := waitForServer("http://localhost:19999/health", 3*time.Second); err != nil {
-		t.Fatalf("Server did not start: %v", err)
-	}
-
-	// Test that server is running
-	resp, err := http.Get("http://localhost:19999/health")
-	if err != nil {
-		t.Fatalf("Server health check failed: %v", err)
-	}
-	_ = resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("Expected health check to return 200, got %d", resp.StatusCode)
-	}
-
-	// Cancel context to trigger shutdown
-	cancel()
-
-	// Wait for server to shut down
-	select {
-	case err := <-serverDone:
-		if err != nil {
-			t.Errorf("Server shutdown with error: %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Error("Server did not shut down within timeout")
-	}
 }

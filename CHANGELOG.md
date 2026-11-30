@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cow rendering substitutes placeholders directly.
 
 ### Fixed
+- The CLI reads stdin lines up to 1 MiB instead of failing at 64 KiB.
 - `/say` and `/api/moo` reject malformed form data with 400.
 - Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>`, so a message cannot close the code fence.
 - `<` in cow art renders literally instead of `&lt;`.
