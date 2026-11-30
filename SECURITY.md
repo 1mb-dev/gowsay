@@ -15,15 +15,19 @@ I'll respond and address issues as quickly as I can.
 
 When deploying gowsay:
 
-- Set `ENV=production` and `GOWSAY_TOKEN` before exposing the server
-- Deploy behind HTTPS (reverse proxy recommended)
-- Consider rate limiting at the edge (request bodies are capped at 64 KiB)
-- Monitor logs for unusual patterns
+- Set `SLACK_SIGNING_SECRET` before exposing the server. `/say` verifies Slack's `X-Slack-Signature` over the raw body and rejects timestamps more than five minutes off.
+- Deploy behind HTTPS (reverse proxy recommended) and keep the proxy as the only reachable client; the compose file binds to loopback.
+- Consider rate limiting at the edge (request bodies are capped at 64 KiB).
+- Rejected `/say` requests log a reason (`no-secret`, `bad-signature`, `expired-timestamp`), capped per reason.
+
+## Auth Scope
+
+- `/say` is the only authenticated endpoint. The web UI, `/api/moo`, `/api/cows`, `/api/moods`, and `/health` are public by design.
+- Without `SLACK_SIGNING_SECRET`, `/say` returns 401 and `/health` reports `"say":"disabled"`.
 
 ## Known Limitations
 
-- `/say` authentication is enforced only when `ENV=production`, and the literal token `gowsay` is accepted as a compatibility fallback even when `GOWSAY_TOKEN` is set.
-- User text is interpolated into Markdown code fences in Slack responses. Treat the endpoint as trusted-input only.
+- Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>` so a message cannot close the code fence. Live Slack rendering is checked in the deployment round-trip.
 
 ## Dependencies
 

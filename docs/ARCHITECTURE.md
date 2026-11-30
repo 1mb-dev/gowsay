@@ -107,20 +107,19 @@ Browser → ServeWeb() → static HTML/CSS/JS →
 
 All config via environment variables:
 - `PORT` - HTTP server port (default: 9000)
-- `ENV` - Set to `production` to enforce token auth on /say
-- `GOWSAY_TOKEN` - Auth token for /say (default: "devel")
+- `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` verifies `X-Slack-Signature` and returns 401 when unset
 - `GOWSAY_COLUMNS` - Text wrapping width, 1-500 (default: 40)
 
 ## Deployment
 
 ### Single Binary
-- Statically linked Go binary (~11MB with embedded assets)
+- Statically linked Go binary (~9.5MB with embedded assets)
 - No runtime dependencies
 - Works on Linux, macOS, Windows
 
 ### Docker
 - Multi-stage build (Go 1.24 → scratch)
-- Final image ~11MB
+- Final image ~9.5MB
 - Default: runs server on port 9000
 - Override: `docker run gowsay --help` for CLI mode
 

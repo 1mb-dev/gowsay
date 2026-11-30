@@ -2,15 +2,20 @@ package api
 
 // Configuration and environment constants
 const (
-	envKey            = "ENV"
-	envProduction     = "production"
-	defaultTokenValue = "gowsay"
+	envSigningSecret = "SLACK_SIGNING_SECRET"
+)
+
+// Slack request signature headers and format
+const (
+	slackSignatureHeader = "X-Slack-Signature"
+	slackTimestampHeader = "X-Slack-Request-Timestamp"
+	signatureVersion     = "v0"
+	signaturePrefix      = "v0="
 )
 
 // Form field names
 const (
-	fieldToken = "token"
-	fieldText  = "text"
+	fieldText = "text"
 )
 
 // Command keywords
@@ -35,8 +40,9 @@ const (
 
 // Module holds handler dependencies
 type Module struct {
-	token   string
-	columns int
+	signingSecret string
+	columns       int
+	rejectLog     reasonLimiter
 }
 
 // SlackResponse represents a Slack-compatible response

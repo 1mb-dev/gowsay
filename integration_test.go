@@ -3,12 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,13 +20,25 @@ import (
 	"github.com/1mb-dev/gowsay/v2/api"
 )
 
+const integrationSecret = "integration-secret"
+
+func signIntegrationRequest(t *testing.T, req *http.Request, body []byte) {
+	t.Helper()
+	stamp := strconv.FormatInt(time.Now().Unix(), 10)
+	mac := hmac.New(sha256.New, []byte(integrationSecret))
+	mac.Write([]byte("v0:" + stamp + ":"))
+	mac.Write(body)
+	req.Header.Set("X-Slack-Request-Timestamp", stamp)
+	req.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
+}
+
 // TestServerIntegration tests the full HTTP server with all endpoints
 func TestServerIntegration(t *testing.T) {
 	// Set up test environment
-	_ = os.Setenv("GOWSAY_TOKEN", "test-token")
+	_ = os.Setenv("SLACK_SIGNING_SECRET", integrationSecret)
 	_ = os.Setenv("GOWSAY_COLUMNS", "40")
 	_ = os.Setenv("PORT", "9999")
-	defer func() { _ = os.Unsetenv("GOWSAY_TOKEN") }()
+	defer func() { _ = os.Unsetenv("SLACK_SIGNING_SECRET") }()
 	defer func() { _ = os.Unsetenv("GOWSAY_COLUMNS") }()
 	defer func() { _ = os.Unsetenv("PORT") }()
 
@@ -34,8 +50,9 @@ func TestServerIntegration(t *testing.T) {
 	mux.Handle("/api/moo", api.CORS(http.HandlerFunc(module.APIMoo)))
 	mux.Handle("/api/cows", api.CORS(http.HandlerFunc(module.APICows)))
 	mux.Handle("/api/moods", api.CORS(http.HandlerFunc(module.APIMoods)))
-	mux.Handle("/health", api.Health("test"))
-	mux.Handle("/say", http.HandlerFunc(module.Gowsay))
+	mux.Handle("/health", api.Health("test", module.SayStatus()))
+	mux.Handle("POST /say", http.HandlerFunc(module.Gowsay))
+	mux.HandleFunc("/say", methodNotAllowed)
 	mux.Handle("/", api.ServeWeb())
 
 	// Create test server
@@ -212,6 +229,49 @@ func TestServerIntegration(t *testing.T) {
 		_ = resp.Body.Close()
 	})
 
+	t.Run("SlackSay", func(t *testing.T) {
+		body := []byte("text=hello integration")
+
+		req, _ := http.NewRequest("POST", baseURL+"/say", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		signIntegrationRequest(t, req, body)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("POST /say: %v", err)
+		}
+		out, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("signed POST /say: expected 200, got %d. Body: %s", resp.StatusCode, out)
+		}
+		if !strings.Contains(string(out), "hello") || !strings.Contains(string(out), "integration") {
+			t.Errorf("signed POST /say response does not contain the submitted text: %s", out)
+		}
+
+		unsigned, _ := http.NewRequest("POST", baseURL+"/say", bytes.NewReader(body))
+		unsigned.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err = client.Do(unsigned)
+		if err != nil {
+			t.Fatalf("unsigned POST /say: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("unsigned POST /say: expected 401, got %d", resp.StatusCode)
+		}
+
+		resp, err = client.Get(baseURL + "/say")
+		if err != nil {
+			t.Fatalf("GET /say: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("GET /say: expected 405, got %d", resp.StatusCode)
+		}
+		if allow := resp.Header.Get("Allow"); !strings.Contains(allow, "POST") {
+			t.Errorf("GET /say Allow = %q, want POST", allow)
+		}
+	})
+
 	t.Run("WebUI", func(t *testing.T) {
 		resp, err := client.Get(baseURL + "/")
 		if err != nil {
@@ -291,7 +351,7 @@ func TestServerLifecycle(t *testing.T) {
 		mux := http.NewServeMux()
 
 		mux.Handle("/api/moo", api.CORS(http.HandlerFunc(module.APIMoo)))
-		mux.Handle("/health", api.Health("test"))
+		mux.Handle("/health", api.Health("test", "disabled"))
 
 		srv := &http.Server{
 			Addr:    ":19999",

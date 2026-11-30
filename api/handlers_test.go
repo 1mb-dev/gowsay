@@ -159,7 +159,7 @@ func TestAPIMoods(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
-	handler := Health("test-version")
+	handler := Health("test-version", "disabled")
 	req := httptest.NewRequest("GET", "/health", nil)
 	w := httptest.NewRecorder()
 
@@ -172,6 +172,9 @@ func TestHealth(t *testing.T) {
 	var resp HealthResponse
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Say != "disabled" {
+		t.Errorf("say = %q, want disabled", resp.Say)
 	}
 
 	if resp.Status != "ok" {
@@ -286,7 +289,7 @@ func TestAPIMoo_Multipart(t *testing.T) {
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	w := httptest.NewRecorder()
 
-	m := &Module{token: "test", columns: 40}
+	m := &Module{columns: 40}
 	m.APIMoo(w, req)
 
 	if w.Code != http.StatusOK {
@@ -301,8 +304,28 @@ func TestAPIMoo_Multipart(t *testing.T) {
 	}
 }
 
+func TestAPIMoo_RejectsMalformedFormBody(t *testing.T) {
+	m := &Module{columns: 40}
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader("text=hello&junk=%zz"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
+	}
+	var resp ErrorResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.Error != "bad request" {
+		t.Errorf("error = %q, want bad request", resp.Error)
+	}
+}
+
 func TestAPIMoo_ClampsColumns(t *testing.T) {
-	m := &Module{token: "test", columns: 40}
+	m := &Module{columns: 40}
 	req := httptest.NewRequest("POST", "/api/moo",
 		strings.NewReader(`{"text":"the quick brown fox jumps over the lazy dog and keeps running","columns":-5}`))
 	req.Header.Set("Content-Type", "application/json")

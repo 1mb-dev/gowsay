@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
@@ -10,8 +9,8 @@ import (
 )
 
 // GetBanner returns the startup banner with usage information
-func GetBanner(version string) string {
-	return fmt.Sprintf("gowsay [%s][%s]\n%s\n%s", version, os.Getenv(envKey), GetUsageString(), GetHelpString())
+func GetBanner(version, sayStatus string) string {
+	return fmt.Sprintf("gowsay [%s][say: %s]\n%s\n%s", version, sayStatus, GetUsageString(), GetHelpString())
 }
 
 // GetUsageString returns the usage string

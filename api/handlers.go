@@ -37,6 +37,7 @@ type ErrorResponse struct {
 type HealthResponse struct {
 	Status  string `json:"status"`
 	Version string `json:"version"`
+	Say     string `json:"say"`
 }
 
 // parseForm parses the request body for its content type. ParseMultipartForm
@@ -81,6 +82,8 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
 				return
 			}
+			writeJSONError(w, "bad request", http.StatusBadRequest)
+			return
 		}
 		req.Text = r.FormValue("text")
 		req.Cow = r.FormValue("cow")
@@ -148,9 +151,9 @@ func (m *Module) APIMoods(w http.ResponseWriter, r *http.Request) {
 }
 
 // Health handles /health endpoint
-func Health(version string) http.HandlerFunc {
+func Health(version, say string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, HealthResponse{Status: "ok", Version: version}, http.StatusOK)
+		writeJSON(w, HealthResponse{Status: "ok", Version: version, Say: say}, http.StatusOK)
 	}
 }
 

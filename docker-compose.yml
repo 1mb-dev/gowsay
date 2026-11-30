@@ -4,10 +4,13 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: gowsay
+    # Loopback until you deliberately route traffic to it. A proxy in another
+    # container needs a shared network instead of a host port.
     ports:
-      - "9000:9000"
+      - "127.0.0.1:9000:9000"
     environment:
       - PORT=9000
-      - GOWSAY_TOKEN=devel
+      # The Slack app signing secret. Empty means /say returns 401.
+      - SLACK_SIGNING_SECRET=${SLACK_SIGNING_SECRET:-}
       - GOWSAY_COLUMNS=40
     restart: unless-stopped
