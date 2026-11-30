@@ -1,10 +1,7 @@
 package cow
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
-	"log/slog"
 	"strings"
 
 	runewidth "github.com/mattn/go-runewidth"
@@ -46,12 +43,11 @@ func ClampColumns(n int) int {
 func Render(text []string, cowName, mood, action string, columns int) string {
 	columns = ClampColumns(columns)
 	inputs := wrapText(text, columns)
+	if len(inputs) == 0 {
+		inputs = wrapText([]string{RandomMessage()}, columns)
+	}
 	width := maxWidth(inputs)
 	msgs := padLines(inputs, width)
-
-	if len(msgs) == 0 {
-		msgs = append(msgs, RandomMessage())
-	}
 
 	face := newFace(cowName, mood)
 	balloon := buildBalloon(face, action, msgs, width)
@@ -78,28 +74,43 @@ func newFace(cowName, moodName string) *Face {
 	return face
 }
 
-// renderCow renders the cow template with the given face
+// renderCow substitutes the face into the cow template. The replacer makes one
+// pass, so a value that looks like a placeholder is emitted literally.
 func renderCow(f *Face) string {
-	tmpl := template.Must(template.New("cow").Parse(cows[f.cowfile]))
-
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, f); err != nil {
-		slog.Error("failed to render cow template", "cow", f.cowfile, "error", err)
-		return err.Error()
-	}
-
-	return buf.String()
+	return strings.NewReplacer(
+		"{{.Eyes}}", f.Eyes,
+		"{{.Tongue}}", f.Tongue,
+		"{{.Thoughts}}", f.Thoughts,
+	).Replace(cows[f.cowfile])
 }
 
-// wrapText processes input text with word wrapping and tab expansion
+// wrapText splits each argument into balloon lines no wider than columns.
 func wrapText(args []string, columns int) []string {
 	var msgs []string
 	for _, arg := range args {
 		expanded := strings.ReplaceAll(arg, "\t", "        ")
-		wrapped := wordwrap.WrapString(expanded, uint(columns))
-		msgs = append(msgs, strings.Split(wrapped, "\n")...)
+		msgs = append(msgs, wrapLines(expanded, columns)...)
 	}
 	return msgs
+}
+
+// wrapLines wraps one text block. wordwrap keeps the author's space
+// boundaries; runewidth.Wrap then enforces the cell budget, which wordwrap
+// cannot do because it counts runes and never breaks a long token. A single
+// cluster wider than columns is emitted alone: columns is a soft lower bound.
+func wrapLines(s string, columns int) []string {
+	var out []string
+	for line := range strings.SplitSeq(s, "\n") {
+		wrapped := wordwrap.WrapString(line, uint(columns))
+		parts := strings.Split(runewidth.Wrap(wrapped, columns), "\n")
+		// runewidth.Wrap breaks before the first cluster when that cluster is
+		// wider than columns, leaving a leading empty line.
+		if len(parts) > 1 && parts[0] == "" && line != "" {
+			parts = parts[1:]
+		}
+		out = append(out, parts...)
+	}
+	return out
 }
 
 // padLines pads each line to the specified width
