@@ -82,11 +82,8 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 	// Every field comes from the same bytes the signature covered.
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if err := parseForm(r); err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			return
-		}
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
 
 	text := r.PostFormValue(fieldText)

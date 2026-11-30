@@ -174,6 +174,18 @@ func TestModule_GowsayIgnoresQueryText(t *testing.T) {
 	}
 }
 
+func TestModule_GowsayRejectsMalformedBody(t *testing.T) {
+	body := []byte("text=%zz")
+	req := newSignedRequest(t, "/say", body, time.Now())
+	w := httptest.NewRecorder()
+
+	newSignedModule().Gowsay(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusBadRequest)
+	}
+}
+
 func TestModule_GowsayRejectsOversizedBody(t *testing.T) {
 	m := newSignedModule()
 	body := "text=" + strings.Repeat("a", maxRequestBodyBytes)
