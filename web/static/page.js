@@ -42,6 +42,15 @@
     return s.slice(0, end);
   }
 
+  // navigator.clipboard is undefined on an insecure origin, so the access
+  // itself throws; the caller must still reach its failure path.
+  function copy(text) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) {
+      return Promise.reject(new Error("clipboard unavailable"));
+    }
+    return navigator.clipboard.writeText(text);
+  }
+
   function autoGrow() {
     var lh = parseFloat(getComputedStyle(msg).lineHeight) || 22;
     msg.style.height = "auto";
@@ -264,7 +273,7 @@
 
   $("copy").addEventListener("click", function () {
     var btn = $("copy");
-    navigator.clipboard.writeText(art.textContent + "\n").then(function () {
+    copy(art.textContent + "\n").then(function () {
       say("copied");
       btn.textContent = "copied";
       btn.classList.add("done");
@@ -281,7 +290,7 @@
     if (state.action === "think") q.set("a", "think");
     var url = location.origin + location.pathname + (q.toString() ? "?" + q : "");
     if (url.length > 2000) { alertEl.textContent = "message too long to link — copy the cow"; return; }
-    navigator.clipboard.writeText(url).then(function () {
+    copy(url).then(function () {
       history.replaceState(null, "", url);
       say("link copied");
       btn.textContent = "link copied";
