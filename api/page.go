@@ -1,6 +1,8 @@
 package api
 
 import (
+	"fmt"
+	"html"
 	"net/http"
 	"strings"
 
@@ -10,6 +12,20 @@ import (
 
 // defaultText is the page's empty state: the cow says moo. before anyone types.
 const defaultText = "moo."
+
+// origin is the absolute origin this request was served under. A configured
+// GOWSAY_PUBLIC_URL wins; otherwise the request's own host and scheme decide,
+// so a self-hosted binary advertises itself rather than this project's site.
+func (m *Module) origin(r *http.Request) string {
+	if m.publicURL != "" {
+		return m.publicURL
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
 
 // Page serves the server-rendered document.
 //
@@ -56,6 +72,7 @@ func (m *Module) Page() http.HandlerFunc {
 			Mood:    mood,
 			Action:  action,
 			Art:     cow.Render([]string{said}, cowName, mood, action, columns),
+			Origin:  m.origin(r),
 		})
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -82,5 +99,28 @@ func (m *Module) Asset(name string) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
+	}
+}
+
+// Robots is per-host, so it is rendered from the request's origin rather than
+// served as a fixed file.
+func (m *Module) Robots() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = fmt.Fprintf(w, "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", m.origin(r))
+	}
+}
+
+// Sitemap lists the one page under the same origin.
+func (m *Module) Sitemap() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>%s/</loc></url>
+</urlset>
+`, html.EscapeString(m.origin(r)))
 	}
 }

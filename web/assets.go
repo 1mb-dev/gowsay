@@ -16,8 +16,6 @@ var assetTypes = map[string]string{
 	"icon-maskable-512.png": "image/png",
 	"site.webmanifest":      "application/manifest+json",
 	"og.png":                "image/png",
-	"robots.txt":            "text/plain; charset=utf-8",
-	"sitemap.xml":           "application/xml; charset=utf-8",
 }
 
 // AssetNames lists the published assets in a stable order.

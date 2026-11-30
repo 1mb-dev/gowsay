@@ -284,15 +284,48 @@ func TestPageLinksAssets(t *testing.T) {
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
 		`<link rel="manifest" href="/site.webmanifest">`,
-		`<link rel="canonical" href="https://gowsay.1mb.dev/">`,
+		`<link rel="canonical" href="` + srv.URL + `/">`,
 		`<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`,
 		`<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">`,
-		`<meta property="og:image" content="https://gowsay.1mb.dev/og.png">`,
+		`<meta property="og:image" content="` + srv.URL + `/og.png">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %q", want)
 		}
+	}
+}
+
+// TestCrawlerFiles: robots and sitemap name the host they were served from, not
+// a fixed origin, so a self-hosted copy points at itself.
+func TestCrawlerFiles(t *testing.T) {
+	srv := newPageServer(t)
+
+	robots := fetchPage(t, srv, srv.URL+"/robots.txt")
+	if !strings.Contains(robots, "Sitemap: "+srv.URL+"/sitemap.xml") {
+		t.Errorf("robots.txt does not name this host:\n%s", robots)
+	}
+	sitemap := fetchPage(t, srv, srv.URL+"/sitemap.xml")
+	if !strings.Contains(sitemap, "<loc>"+srv.URL+"/</loc>") {
+		t.Errorf("sitemap.xml does not name this host:\n%s", sitemap)
+	}
+}
+
+// TestPublicURLOverridesOrigin: an operator behind a proxy sets the origin once
+// instead of making the proxy rewrite every response.
+func TestPublicURLOverridesOrigin(t *testing.T) {
+	t.Setenv("GOWSAY_COLUMNS", "")
+	t.Setenv("GOWSAY_PUBLIC_URL", "https://say.example.com/")
+	srv := httptest.NewServer(routes(api.NewModule()))
+	t.Cleanup(srv.Close)
+
+	body := fetchPage(t, srv, srv.URL+"/")
+	if !strings.Contains(body, `<link rel="canonical" href="https://say.example.com/">`) {
+		t.Error("canonical ignores GOWSAY_PUBLIC_URL")
+	}
+	robots := fetchPage(t, srv, srv.URL+"/robots.txt")
+	if !strings.Contains(robots, "Sitemap: https://say.example.com/sitemap.xml") {
+		t.Errorf("robots.txt ignores GOWSAY_PUBLIC_URL:\n%s", robots)
 	}
 }
 

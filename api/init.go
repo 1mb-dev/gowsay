@@ -45,6 +45,7 @@ func NewModule() *Module {
 	return &Module{
 		signingSecret: os.Getenv(envSigningSecret),
 		columns:       columns,
+		publicURL:     strings.TrimSuffix(os.Getenv(envPublicURL), "/"),
 	}
 }
 

@@ -259,12 +259,15 @@ func routes(m *api.Module) *http.ServeMux {
 	// 404ing instead of returning the page, which a catch-all silently did.
 	mux.HandleFunc("GET /{$}", m.Page())
 
-	// Site assets - exact routes for the published set: icons, manifest, the
-	// Open Graph card, robots and sitemap. The browser fetches these lazily;
-	// everything the first paint needs is still in the page response.
+	// Site assets - exact routes for the published set: icons, manifest and the
+	// Open Graph card. The browser fetches these lazily; everything the first
+	// paint needs is still in the page response.
 	for _, name := range web.AssetNames() {
 		mux.HandleFunc("GET /"+name, m.Asset(name))
 	}
+	// Crawler files name their host, so they are rendered per request.
+	mux.HandleFunc("GET /robots.txt", m.Robots())
+	mux.HandleFunc("GET /sitemap.xml", m.Sitemap())
 
 	return mux
 }

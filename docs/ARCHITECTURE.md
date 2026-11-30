@@ -116,6 +116,7 @@ All config via environment variables:
 - `PORT` - HTTP server port (default: 9000)
 - `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` verifies `X-Slack-Signature` and returns 401 when unset
 - `GOWSAY_COLUMNS` - Text wrapping width, 1-500 (default: 40)
+- `GOWSAY_PUBLIC_URL` - Absolute origin for the canonical link, Open Graph tags, `robots.txt` and `sitemap.xml` (default: the request's own host and scheme)
 
 ## Deployment
 

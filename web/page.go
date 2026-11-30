@@ -32,6 +32,7 @@ type PageData struct {
 	Mood    string
 	Action  string
 	Art     string
+	Origin  string // absolute origin, no trailing slash, for canonical and og:*
 
 	// Filled by Page.
 	Cols int
