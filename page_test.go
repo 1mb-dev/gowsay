@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -424,6 +425,22 @@ func TestPageEmitsCols(t *testing.T) {
 	body := fetchPage(t, srv, srv.URL+"/")
 	if !strings.Contains(body, `style="--cols: 44"`) {
 		t.Error("the page does not emit --cols 44 for the default art")
+	}
+}
+
+// TestRejectedPublicURLIsNotLogged: the value is often rejected because it
+// carries credentials, so it must not reach the log either.
+func TestRejectedPublicURLIsNotLogged(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+
+	t.Setenv("GOWSAY_PUBLIC_URL", "https://svc:hunter2@say.example.com")
+	api.NewModule()
+
+	if strings.Contains(buf.String(), "hunter2") {
+		t.Error("the rejected GOWSAY_PUBLIC_URL was logged")
 	}
 }
 
