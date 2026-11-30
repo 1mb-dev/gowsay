@@ -68,7 +68,11 @@
   }
 
   function render() {
-    var text = msg.value.trim() ? msg.value : "moo.";
+    // The capnote promises that the rest of an over-cap message is not sent, and
+    // every path that renders (typing, /think, a pick, a resize) goes through
+    // here, so the truncation belongs here rather than in the input handler.
+    var text = truncateBytes(msg.value, CAP);
+    text = text.trim() ? text : "moo.";
     // The reading-order equivalent carries the message, not the art: the art's
     // characters are soup and stay out of the accessibility tree entirely.
     said.textContent = (state.action === "think" ? "a cow thinks: " : "a cow says: ") + text;
