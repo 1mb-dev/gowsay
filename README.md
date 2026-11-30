@@ -70,12 +70,12 @@ PORT=8080 ./bin/gowsay serve
 ```
 
 **Features:**
-- Modern, polished UI with dark mode
-- Choose from 49 different cows
-- Apply moods (borg, dead, greedy, etc.)
-- Random button for surprise cows
-- Copy output to clipboard
-- Mobile responsive
+- Server-rendered: the first paint already carries a cow, and the page makes no render-blocking requests
+- Choose from 49 cows and 8 moods
+- Copy the ASCII, or share a link that reproduces it
+- Follows the OS light or dark theme
+- Laid out for one screen at desktop and phone widths
+- A favicon, app icons, web manifest and share card ship in the binary
 
 ### HTTP API
 
@@ -109,11 +109,12 @@ curl http://localhost:9000/health
 
 `/api/cows` returns `{"cows":[...]}` and `/api/moods` returns `{"moods":[...]}`. The `output` field is wrapped in Markdown code fences for Slack.
 
-Request bodies are limited to 64 KiB.
+Request bodies are limited to 64 KiB. A text over 8 KiB requires `columns` of at least 4.
 
 **Error Responses:**
 ```json
 {"error": "text parameter is required"}
+{"error": "columns must be at least 4 for text over 8192 bytes"}
 {"error": "cow 'invalid' not found"}
 {"error": "mood 'invalid' not found"}
 ```
@@ -150,6 +151,7 @@ Configuration via environment variables:
 - `PORT` - Server port (default: `9000`)
 - `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` rejects requests without a valid `X-Slack-Signature` (unset: `/say` returns 401)
 - `GOWSAY_COLUMNS` - Text column width, 1-500 (default: `40`)
+- `GOWSAY_PUBLIC_URL` - Absolute origin for the canonical link and Open Graph tags; set it when a proxy terminates TLS (default: the request's host and the connection's scheme)
 
 See [SECURITY.md](SECURITY.md) for the auth scope.
 

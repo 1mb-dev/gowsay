@@ -1,0 +1,157 @@
+:root {
+  color-scheme: dark;
+  --bg:#0a0a0a; --surface:#161616; --ink:#e8e8e8; --dim:#a3a3a3; --line:#666666;
+  --accent-bg: var(--ink); --accent-fg: var(--bg);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo,
+          Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
+  --s1:.25rem; --s2:.5rem; --s3:.75rem; --s4:1rem; --s6:1.5rem; --s8:2rem; --s12:3rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+}
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --bg:#fafafa; --surface:#ffffff; --ink:#141414; --dim:#575757; --line:#8a8a8a; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--mono); font-size: 16px;
+  min-height: 100dvh;
+}
+::selection { background: var(--accent-bg); color: var(--accent-fg); }
+
+.sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+main {
+  width: min(calc(56rem + 2 * var(--gutter)), 100%);
+  margin-inline: auto;
+  padding: clamp(1.5rem, 6vh, 4rem) var(--gutter) var(--s8);
+  min-height: 100dvh;
+  display: flex; flex-direction: column;
+}
+.wordmark { margin: 0 0 clamp(2rem, 9vh, 5rem); font-size: 14px; font-weight: 600; line-height: 1.2; }
+.well { container-type: inline-size; margin-bottom: var(--s12); }
+
+/* --cols is emitted by the server from the art it rendered (max(columns + 4,
+   widest line)), so the type size never depends on the breakpoint or on the
+   message length: the cow cannot rescale between first paint and a keystroke. */
+.art {
+  margin: 0; white-space: pre; letter-spacing: 0;
+  font-family: var(--mono); font-weight: 400; line-height: 1.15;
+  font-variant-ligatures: none; font-variant-numeric: tabular-nums;
+  overflow-x: auto; max-width: 100%;
+  font-size: clamp(.75rem, calc((100cqw - var(--s1)) / (var(--cols) * .602)), 2rem);
+}
+
+.entry {
+  display: flex; align-items: baseline; gap: .5em;
+  margin: var(--s6) 0 0; padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+.entry:focus-within { border-bottom-color: var(--ink); }
+[data-modality="keyboard"] .entry:has(textarea:focus-visible) { outline: 2px solid var(--ink); outline-offset: 4px; }
+.prompt { color: var(--ink); font-size: clamp(1rem, .9rem + .25vw, 1.125rem); }
+textarea {
+  flex: 1; min-width: 0; border: 0; outline: none; padding: 0; margin: 0;
+  background: none; color: var(--ink); font: inherit;
+  font-size: clamp(1rem, .9rem + .25vw, 1.125rem); line-height: 1.4;
+  resize: none; overflow-y: auto; caret-color: var(--ink); height: 1.9em;
+}
+.capnote { font-size: 13px; color: var(--ink); margin: var(--s2) 0 0; }
+
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--s3) var(--s6); margin-top: var(--s3);
+  font-size: 13px; line-height: 1.4; color: var(--dim);
+}
+.acts { display: flex; gap: var(--s6); margin-left: auto; }
+.trigger { display: inline-flex; align-items: baseline; gap: .4em; color: var(--ink); }
+.trigger .val::before { content: "["; color: var(--dim); }
+.trigger .val::after { content: "]"; color: var(--dim); }
+.trigger:hover .val::before, .trigger:hover .val::after,
+.trigger:focus-visible .val::before, .trigger:focus-visible .val::after { color: var(--ink); }
+button {
+  border: 0; background: none; padding: 0; margin: 0;
+  font: inherit; font-size: 13px; color: var(--dim); cursor: pointer;
+}
+button:hover { color: var(--ink); }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#think { padding: 0 .3em; margin-inline: -.3em; }
+#think[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-fg); }
+#copy, #share { padding-inline: .3em; margin-inline: -.3em; }
+#copy { min-inline-size: 6ch; text-align: left; }
+#share { min-inline-size: 11ch; text-align: left; }
+#copy.done, #share.done { background: var(--accent-bg); color: var(--accent-fg); }
+
+/* The herd popup is a viewport layer: fixed, sized and placed against the
+   viewport, kept outside the well so the art's container sizing never reaches it. */
+.picker {
+  position: fixed; z-index: 10;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line);
+  margin: 0; padding: 0;
+}
+.picker[hidden] { display: none; }
+.picker .head {
+  display: flex; align-items: center; gap: .6em;
+  padding: .35rem .6rem; border-bottom: 1px solid var(--line);
+  font-size: 13px; color: var(--dim);
+}
+.picker .head .title { flex: none; }
+.picker .head .fp { flex: none; color: var(--ink); }
+.picker input.filter {
+  flex: 1; min-width: 0; border: 0; outline: none; padding: 0; margin: 0;
+  background: none; color: var(--ink); font: inherit; font-size: 13px;
+  caret-color: var(--ink);
+}
+.picker input.filter::placeholder { color: var(--dim); }
+.picker input.filter:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.picker ul {
+  position: relative; /* the rows' offsetParent: offsetTop must be list-relative */
+  list-style: none; margin: 0; padding: 0;
+  flex: 1 1 auto; min-height: 0; max-height: 14rem;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.picker li {
+  display: flex; gap: .5em; align-items: center;
+  min-height: 1.75rem; padding: 0 .6rem; font-size: 14px; line-height: 1.25;
+  color: var(--ink); cursor: pointer;
+}
+.picker li .mark { width: 1ch; color: var(--dim); }
+.picker li.active { background: var(--accent-bg); color: var(--accent-fg); }
+.picker li.active .mark { color: var(--accent-fg); }
+.picker .empty { padding: .2rem .6rem .4rem; font-size: 13px; color: var(--dim); }
+
+.lower { flex: none; display: flex; flex-direction: column; margin-top: auto; border-top: 1px solid var(--line); padding-top: var(--s4); }
+details summary {
+  font-size: 13px; color: var(--dim); cursor: pointer; list-style: none;
+}
+details summary::-webkit-details-marker { display: none; }
+details summary::before { content: "+ "; }
+details[open] summary::before { content: "− "; }
+details summary:hover { color: var(--ink); }
+details summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+details p { font-size: 14px; line-height: 1.7; color: var(--ink); max-width: 34rem; margin: var(--s3) 0 0; }
+details p.dim { color: var(--dim); }
+code { font: inherit; }
+.same { font-size: 13px; color: var(--dim); margin: var(--s6) 0 0; }
+.same .seg { white-space: nowrap; }
+.same a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.same a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+@media (max-width: 480px) {
+  .controls { gap: var(--s3) var(--s4); }
+  .acts { margin-left: 0; flex-basis: 100%; gap: var(--s4); }
+  .picker ul { max-height: 15rem; }
+}
+/* 44 px targets where a coarse pointer is available at any width: an iPad at
+   768 px is touch, and a touchscreen laptop reports a fine primary pointer but
+   still has a finger that can hit a 28 px row. The width query keeps the phone
+   behaviour for a narrow window with a fine pointer. */
+@media (max-width: 480px), (any-pointer: coarse) {
+  button { min-height: 44px; display: inline-flex; align-items: center; }
+  .trigger { align-items: center; }
+  .picker li { min-height: 2.75rem; }
+}

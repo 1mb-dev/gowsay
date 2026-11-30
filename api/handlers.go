@@ -4,14 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"mime"
 	"net/http"
 	"sort"
 	"strconv"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
-	"github.com/1mb-dev/gowsay/v2/web"
 )
 
 // MooRequest represents a request to generate cowsay
@@ -115,9 +113,17 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		req.Mood = cow.RandomMood()
 	}
 
+	req.Text = normalizeText(req.Text)
+
 	// Validate
 	if req.Text == "" {
 		writeJSONError(w, "text parameter is required", http.StatusBadRequest)
+		return
+	}
+	if len(req.Text) > maxInputBytes && req.Columns < minColumnsForLargeBody {
+		writeJSONError(w,
+			fmt.Sprintf("columns must be at least %d for text over %d bytes", minColumnsForLargeBody, maxInputBytes),
+			http.StatusBadRequest)
 		return
 	}
 	if !cow.Exists(req.Cow) {
@@ -165,13 +171,4 @@ func writeJSON(w http.ResponseWriter, data interface{}, statusCode int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	_ = json.NewEncoder(w).Encode(data)
-}
-
-// ServeWeb serves the web UI
-func ServeWeb() http.Handler {
-	fsys, err := fs.Sub(web.Files, ".")
-	if err != nil {
-		panic(err)
-	}
-	return http.FileServer(http.FS(fsys))
 }

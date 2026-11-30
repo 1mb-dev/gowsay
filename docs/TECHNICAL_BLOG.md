@@ -1,5 +1,7 @@
 # Building a Modern Cowsay: One Binary, Three Interfaces
 
+*This article describes the v2.0 build. The web surface has since become a server-rendered page; the code excerpts below are kept as the record of that build.*
+
 ## Introduction
 
 Cowsay has been a Unix staple since 1999—a simple program that makes ASCII cows say things. While the original Perl implementation works fine, modern deployment environments often need different interfaces: a CLI for terminal use, an HTTP API for integrations, and a web UI for accessibility.

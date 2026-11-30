@@ -3,6 +3,7 @@ package api
 // Configuration and environment constants
 const (
 	envSigningSecret = "SLACK_SIGNING_SECRET"
+	envPublicURL     = "GOWSAY_PUBLIC_URL"
 )
 
 // Slack request signature headers and format
@@ -42,6 +43,7 @@ const (
 type Module struct {
 	signingSecret string
 	columns       int
+	publicURL     string
 	rejectLog     reasonLimiter
 }
 

@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -45,7 +46,29 @@ func NewModule() *Module {
 	return &Module{
 		signingSecret: os.Getenv(envSigningSecret),
 		columns:       columns,
+		publicURL:     publicURLFromEnv(),
 	}
+}
+
+// publicURLFromEnv reads GOWSAY_PUBLIC_URL. Anything but an absolute http(s)
+// origin is ignored with a warning: a malformed value would silently produce
+// relative or credential-bearing canonical and Open Graph URLs. The origin is
+// rebuilt from the parsed scheme and host, so userinfo, a path, a query or a
+// fragment can never reach the page. The rejected value is not logged: it may
+// carry credentials, which is one reason it is rejected.
+func publicURLFromEnv() string {
+	raw := strings.TrimSuffix(strings.TrimSpace(os.Getenv(envPublicURL)), "/")
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Host == "" || u.User != nil || u.Path != "" ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		slog.Warn("ignoring GOWSAY_PUBLIC_URL", "want", "an absolute http(s) origin")
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // SayStatus reports whether /say can authenticate requests, for /health.

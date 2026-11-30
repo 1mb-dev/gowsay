@@ -17,6 +17,7 @@ import (
 
 	"github.com/1mb-dev/gowsay/v2/api"
 	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v2/web"
 )
 
 var version = "devel"
@@ -243,9 +244,10 @@ func runServer() {
 func routes(m *api.Module) *http.ServeMux {
 	mux := http.NewServeMux()
 
-	// Slack endpoint (server-to-server; signature-verified)
+	// Slack endpoint (server-to-server; signature-verified). The method is part
+	// of the pattern, so the mux answers other methods with 405 and an Allow
+	// header itself.
 	mux.HandleFunc("POST /say", m.Gowsay)
-	mux.HandleFunc("/say", methodNotAllowed)
 
 	// API endpoints
 	mux.HandleFunc("/api/moo", api.CORS(m.APIMoo))
@@ -253,15 +255,16 @@ func routes(m *api.Module) *http.ServeMux {
 	mux.HandleFunc("/api/moods", api.CORS(m.APIMoods))
 	mux.HandleFunc("/health", api.CORS(api.Health(version, m.SayStatus())))
 
-	// Web UI - serve at root
-	mux.Handle("/", api.ServeWeb())
+	// Web UI - server-rendered at the exact root. The {$} keeps unknown paths
+	// 404ing instead of returning the page, which a catch-all silently did.
+	mux.HandleFunc("GET /{$}", m.Page())
+
+	// Site assets - exact routes for the published set: icons, manifest and the
+	// Open Graph card. The browser fetches these lazily; everything the first
+	// paint needs is still in the page response.
+	for _, name := range web.AssetNames() {
+		mux.HandleFunc("GET /"+name, m.Asset(name))
+	}
 
 	return mux
-}
-
-// methodNotAllowed answers methods other than POST on /say. The /say pattern
-// exists so the root file server does not answer GET /say with a 404.
-func methodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Allow", http.MethodPost)
-	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
