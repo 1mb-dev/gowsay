@@ -108,7 +108,18 @@ func wrapLines(s string, columns int) []string {
 		if len(parts) > 1 && parts[0] == "" && line != "" {
 			parts = parts[1:]
 		}
-		out = append(out, parts...)
+		// A hard break through a space leaves a part of only spaces, which would
+		// draw an empty balloon line. A line of spaces keeps one empty part.
+		kept := parts[:0]
+		for _, p := range parts {
+			if strings.TrimSpace(p) != "" {
+				kept = append(kept, p)
+			}
+		}
+		if len(kept) == 0 {
+			kept = []string{""}
+		}
+		out = append(out, kept...)
 	}
 	return out
 }
