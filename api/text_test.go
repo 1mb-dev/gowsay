@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v3/cow"
 )
 
 func postMoo(t *testing.T, body string) *httptest.ResponseRecorder {

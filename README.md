@@ -9,12 +9,14 @@ Implementation of cowsay in Go
 - 49 different cows
 - 8 moods (borg, dead, greedy, paranoid, stoned, tired, wired, young)
 
-**Status:** gowsay 2.0 - CLI tool, Web UI, JSON API
+**Status:** gowsay 3.0 - CLI tool, Web UI, JSON API
+
+**Hosted:** [gowsay.1mb.dev](https://gowsay.1mb.dev)
 
 ## Install
 
 ```bash
-go install github.com/1mb-dev/gowsay/v2@latest
+go install github.com/1mb-dev/gowsay/v3@latest
 ```
 
 Or with Homebrew:
@@ -109,7 +111,7 @@ curl http://localhost:9000/health
 
 `/api/cows` returns `{"cows":[...]}` and `/api/moods` returns `{"moods":[...]}`. The `output` field is wrapped in Markdown code fences for Slack.
 
-Request bodies are limited to 64 KiB. A text over 8 KiB requires `columns` of at least 4.
+Request bodies are limited to 64 KiB. A text over 8 KiB requires `columns` of at least 4. `text` passed in the query string is limited to 8 KiB; send larger text in a POST body.
 
 **Error Responses:**
 ```json

@@ -1,4 +1,4 @@
-module github.com/1mb-dev/gowsay/v2
+module github.com/1mb-dev/gowsay/v3
 
 go 1.24
 

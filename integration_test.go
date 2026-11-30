@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1mb-dev/gowsay/v2/api"
+	"github.com/1mb-dev/gowsay/v3/api"
 )
 
 const integrationSecret = "integration-secret"

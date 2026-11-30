@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/1mb-dev/gowsay/v2/cow"
-	"github.com/1mb-dev/gowsay/v2/web"
+	"github.com/1mb-dev/gowsay/v3/cow"
+	"github.com/1mb-dev/gowsay/v3/web"
 )
 
 // defaultText is the page's empty state: the cow says moo. before anyone types.

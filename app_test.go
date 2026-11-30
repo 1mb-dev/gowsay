@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v3/cow"
 )
 
 // devNull is a character device, so readStdin treats it as a terminal.

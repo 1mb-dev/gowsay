@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1mb-dev/gowsay/v2/api"
-	"github.com/1mb-dev/gowsay/v2/cow"
-	"github.com/1mb-dev/gowsay/v2/web"
+	"github.com/1mb-dev/gowsay/v3/api"
+	"github.com/1mb-dev/gowsay/v3/cow"
+	"github.com/1mb-dev/gowsay/v3/web"
 )
 
 // escapeArt is what html/template's text-node escaper does to a <pre>'s

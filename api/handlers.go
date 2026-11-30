@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v3/cow"
 )
 
 // MooRequest represents a request to generate cowsay
@@ -81,6 +81,16 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeJSONError(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		// The reader above caps a body; only a query-sourced value can exceed
+		// the page's limit. Normalise first: the cap applies to what renders,
+		// and normalisation changes length in either direction.
+		if _, inBody := r.PostForm[fieldText]; !inBody &&
+			len(normalizeText(r.URL.Query().Get(fieldText))) > maxInputBytes {
+			writeJSONError(w,
+				fmt.Sprintf("text in the query is limited to %d bytes; send larger text in a POST body", maxInputBytes),
+				http.StatusRequestEntityTooLarge)
 			return
 		}
 		req.Text = r.FormValue("text")

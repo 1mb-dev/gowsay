@@ -1,0 +1,26 @@
+# deploy/Caddyfile.example -- Caddy vhost for gowsay.1mb.dev.
+#
+# Install on a host whose Caddyfile imports a conf.d directory:
+#   sudo cp deploy/Caddyfile.example /etc/caddy/conf.d/gowsay.1mb.dev.caddy
+#   sudo caddy validate --config /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# The certificate is issued on the first request. The A record must resolve
+# to this host before the reload: a failed validation can lock issuance for
+# the hostname for an hour.
+
+gowsay.1mb.dev {
+	# gowsay binds every interface; the unit confines it to loopback and the
+	# firewall keeps the port closed. Caddy fronts it for TLS and compression.
+	reverse_proxy 127.0.0.1:9000
+
+	encode gzip zstd
+
+	# The page sets no CSP yet; HSTS is the vhost's.
+	header Strict-Transport-Security "max-age=31536000"
+
+	log {
+		output stderr
+		level INFO
+	}
+}
