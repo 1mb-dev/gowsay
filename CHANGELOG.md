@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-01
+
 ### Added
 - `/health` reports `"say"` as `enabled` or `disabled`.
 - A monochrome icon set, web manifest, theme-color metas and an Open Graph card, all embedded in the binary.
 - `GOWSAY_PUBLIC_URL` sets the absolute origin used by the canonical link and Open Graph tags; without it the request's own host and scheme are used.
 
 ### Changed
+- The Docker Compose file publishes the port on loopback (`127.0.0.1:9000`).
 - The web page is server-rendered at `/`: one response carries the document, stylesheet and client, unknown paths return 404, and the first paint already has a cow.
 - `api.ServeWeb` and `web.Files` are removed, breaking external importers.
 - `/api/moo` normalises CRLF and lone CR to LF and invalid UTF-8 to U+FFFD; text over 8 KiB requires `columns` of at least 4.
@@ -25,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cow rendering substitutes placeholders directly.
 
 ### Fixed
+- `GET /api/moo` rejects `text` in the query over 8 KiB with 413; larger text must be sent in a POST body.
 - The CLI reads stdin lines up to 1 MiB instead of failing at 64 KiB.
 - `/say` and `/api/moo` reject malformed form data with 400.
 - Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>`, so a message cannot close the code fence.
