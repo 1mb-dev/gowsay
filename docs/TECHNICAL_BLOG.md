@@ -6,7 +6,7 @@ Cowsay has been a Unix staple since 1999—a simple program that makes ASCII cow
 
 This article examines the design and implementation of gowsay, a Go reimplementation that provides all three interfaces in a single statically-linked binary. We'll explore the architectural decisions, implementation patterns, and practical tradeoffs involved in building a focused, maintainable tool.
 
-**What We Built**: A 10MB binary that functions as:
+**What We Built**: A ~9.5MB binary that functions as:
 - A command-line tool with pipe support and flag parsing
 - A REST API server with JSON endpoints
 - A web interface with embedded assets
@@ -371,7 +371,7 @@ BenchmarkAPIMoo_Concurrent-8      10000   101234 ns/op   15360 B/op   180 allocs
 - CLI render: ~20µs (sub-millisecond)
 - API response: <10ms (including JSON serialization)
 - Memory: ~10MB resident, handles concurrent requests efficiently
-- Binary size: 10.8MB (with embedded assets)
+- Binary size: ~9.5MB (with embedded assets)
 
 **Bottlenecks**:
 - Text wrapping for very long messages (>1000 words)
@@ -425,6 +425,7 @@ func TestServerIntegration(t *testing.T) {
 ### Docker
 ```bash
 docker build -t gowsay .
+export SLACK_SIGNING_SECRET=your-signing-secret
 docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET gowsay
 ```
 
@@ -511,7 +512,7 @@ The full source code is available on GitHub with comprehensive tests and documen
 **Technical Specifications**:
 - Language: Go 1.24+
 - Dependencies: 2 (go-runewidth, go-wordwrap)
-- Binary Size: 10.8MB
+- Binary Size: ~9.5MB
 - Test Coverage: 87% API, 98% core
 - Lines of Code: ~2,500 (excluding tests)
 

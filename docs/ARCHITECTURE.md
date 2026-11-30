@@ -113,13 +113,13 @@ All config via environment variables:
 ## Deployment
 
 ### Single Binary
-- Statically linked Go binary (~11MB with embedded assets)
+- Statically linked Go binary (~9.5MB with embedded assets)
 - No runtime dependencies
 - Works on Linux, macOS, Windows
 
 ### Docker
 - Multi-stage build (Go 1.24 → scratch)
-- Final image ~11MB
+- Final image ~9.5MB
 - Default: runs server on port 9000
 - Override: `docker run gowsay --help` for CLI mode
 

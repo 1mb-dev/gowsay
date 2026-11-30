@@ -201,6 +201,7 @@ Build and run with Docker:
 docker build -t gowsay .
 
 # Run container (loopback only; put a proxy in front for public traffic)
+export SLACK_SIGNING_SECRET=your-signing-secret
 docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET gowsay
 
 # Or use docker compose
