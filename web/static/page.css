@@ -68,7 +68,6 @@ textarea {
 }
 .acts { display: flex; gap: var(--s6); margin-left: auto; }
 .trigger { display: inline-flex; align-items: baseline; gap: .4em; color: var(--ink); }
-.trigger .lbl { color: var(--dim); }
 .trigger .val::before { content: "["; color: var(--dim); }
 .trigger .val::after { content: "]"; color: var(--dim); }
 .trigger:hover .val::before, .trigger:hover .val::after,
