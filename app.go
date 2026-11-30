@@ -22,7 +22,7 @@ import (
 var version = "devel"
 
 // stdinMaxLine bounds one stdin line. Per line and local-only; the HTTP
-// endpoints cap a whole body at 64 KiB.
+// endpoints cap a whole body at 64 KiB. Total stdin is not capped.
 const stdinMaxLine = 1 << 20
 
 func main() {
@@ -156,13 +156,24 @@ func readStdin(f *os.File) ([]string, error) {
 
 	var lines []string
 	scanner := bufio.NewScanner(f)
-	// The scanner buffers the line plus its delimiter, so stdinMaxLine bytes
-	// fit only with one byte of headroom.
-	scanner.Buffer(make([]byte, 0, 64<<10), stdinMaxLine+1)
+	// The buffer holds the line plus its delimiter; CRLF is two bytes, so the
+	// scanner gets two bytes of headroom and the length check keeps the
+	// content cap exact for either ending.
+	scanner.Buffer(make([]byte, 0, 64<<10), stdinMaxLine+2)
 	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
+		line := scanner.Text()
+		if len(line) > stdinMaxLine {
+			return nil, fmt.Errorf("line exceeds %d bytes", stdinMaxLine)
+		}
+		lines = append(lines, line)
 	}
-	return lines, scanner.Err()
+	if err := scanner.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return nil, fmt.Errorf("line exceeds %d bytes", stdinMaxLine)
+		}
+		return nil, err
+	}
+	return lines, nil
 }
 
 func runServer() {

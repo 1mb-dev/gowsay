@@ -38,6 +38,17 @@ func fileWith(t *testing.T, content []byte) *os.File {
 	return f
 }
 
+// devZero is a character device that would supply an endless line if read.
+func devZero(t *testing.T) *os.File {
+	t.Helper()
+	f, err := os.Open("/dev/zero")
+	if err != nil {
+		t.Skipf("no /dev/zero: %v", err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
 // closedFile is a file whose Stat fails.
 func closedFile(t *testing.T) *os.File {
 	t.Helper()
@@ -161,7 +172,7 @@ func TestRunCLI(t *testing.T) {
 			code:      1,
 			outEmpty:  true,
 			errPrefix: "Error reading stdin:",
-			errHas:    []string{"token too long"},
+			errHas:    []string{"line exceeds"},
 		},
 		{
 			name:      "unreadable stdin",
@@ -262,13 +273,13 @@ func TestRunCLIListIsSorted(t *testing.T) {
 }
 
 func TestReadStdin(t *testing.T) {
-	t.Run("terminal is not read", func(t *testing.T) {
-		lines, err := readStdin(devNull(t))
+	t.Run("character device is not read", func(t *testing.T) {
+		lines, err := readStdin(devZero(t))
 		if err != nil {
-			t.Fatalf("readStdin(/dev/null) error = %v", err)
+			t.Fatalf("readStdin(/dev/zero) error = %v", err)
 		}
 		if lines != nil {
-			t.Errorf("readStdin(/dev/null) = %v, want nil", lines)
+			t.Errorf("readStdin(/dev/zero) = %v, want nil", lines)
 		}
 	})
 
@@ -318,10 +329,30 @@ func TestReadStdin(t *testing.T) {
 		}
 	})
 
+	t.Run("exactly 1 MiB line with CRLF renders", func(t *testing.T) {
+		lines, err := readStdin(fileWith(t, []byte(strings.Repeat("a", stdinMaxLine)+"\r\n")))
+		if err != nil {
+			t.Fatalf("readStdin(1 MiB CRLF) error = %v", err)
+		}
+		if len(lines) != 1 {
+			t.Fatalf("readStdin(1 MiB CRLF) returned %d lines, want 1", len(lines))
+		}
+		if len(lines[0]) != stdinMaxLine {
+			t.Errorf("readStdin(1 MiB CRLF) line = %d bytes, want %d", len(lines[0]), stdinMaxLine)
+		}
+	})
+
 	t.Run("line over 1 MiB fails readably", func(t *testing.T) {
 		_, err := readStdin(fileWith(t, []byte(strings.Repeat("a", stdinMaxLine+1))))
-		if err == nil || !strings.Contains(err.Error(), "token too long") {
-			t.Errorf("readStdin(1 MiB + 1) error = %v, want token too long", err)
+		if err == nil || !strings.Contains(err.Error(), "line exceeds") {
+			t.Errorf("readStdin(1 MiB + 1) error = %v, want line exceeds", err)
+		}
+	})
+
+	t.Run("over-cap CRLF line fails with the same error", func(t *testing.T) {
+		_, err := readStdin(fileWith(t, []byte(strings.Repeat("a", stdinMaxLine+1)+"\r\n")))
+		if err == nil || !strings.Contains(err.Error(), "line exceeds") {
+			t.Errorf("readStdin(1 MiB + 1 CRLF) error = %v, want line exceeds", err)
 		}
 	})
 
@@ -333,8 +364,8 @@ func TestReadStdin(t *testing.T) {
 
 	t.Run("line over the cap fails readably", func(t *testing.T) {
 		_, err := readStdin(fileWith(t, []byte(strings.Repeat("a", 2<<20))))
-		if err == nil || !strings.Contains(err.Error(), "token too long") {
-			t.Errorf("readStdin(2 MiB) error = %v, want token too long", err)
+		if err == nil || !strings.Contains(err.Error(), "line exceeds") {
+			t.Errorf("readStdin(2 MiB) error = %v, want line exceeds", err)
 		}
 	})
 }
