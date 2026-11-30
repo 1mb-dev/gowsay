@@ -306,14 +306,21 @@ func TestAPIMoo_Multipart(t *testing.T) {
 
 func TestAPIMoo_RejectsMalformedFormBody(t *testing.T) {
 	m := &Module{columns: 40}
-	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader("text=%zz"))
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader("text=hello&junk=%zz"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 
 	m.APIMoo(w, req)
 
 	if w.Code != http.StatusBadRequest {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusBadRequest)
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
+	}
+	var resp ErrorResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.Error != "bad request" {
+		t.Errorf("error = %q, want bad request", resp.Error)
 	}
 }
 
