@@ -255,7 +255,7 @@ func routes(m *api.Module) *http.ServeMux {
 
 	// Web UI - server-rendered at the exact root. The {$} keeps unknown paths
 	// 404ing instead of returning the page, which a catch-all silently did.
-	mux.HandleFunc("GET /{$}", m.Page(version))
+	mux.HandleFunc("GET /{$}", m.Page())
 
 	return mux
 }

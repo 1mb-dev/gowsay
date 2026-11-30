@@ -15,7 +15,7 @@ const defaultText = "moo."
 // Query values naming a cow, mood or action that does not exist fall back to
 // the default instead of returning 400: this is a page, and a shared link
 // should still show a cow.
-func (m *Module) Page(version string) http.HandlerFunc {
+func (m *Module) Page() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 
@@ -35,18 +35,19 @@ func (m *Module) Page(version string) http.HandlerFunc {
 		}
 
 		text := q.Get("t")
-		if text == "" {
-			text = defaultText
+		said := text
+		if said == "" {
+			said = defaultText
 		}
 
 		body, err := web.Page(web.PageData{
-			Version: version,
 			Columns: m.columns,
 			Text:    text,
+			Said:    said,
 			Cow:     cowName,
 			Mood:    mood,
 			Action:  action,
-			Art:     cow.Render([]string{text}, cowName, mood, action, m.columns),
+			Art:     cow.Render([]string{said}, cowName, mood, action, m.columns),
 		})
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)

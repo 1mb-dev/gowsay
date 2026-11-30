@@ -3,9 +3,63 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>gowsay</title>
+<title>gowsay: an ASCII cow says what you type</title>
+<meta name="description" content="Copy the ASCII, or share a link that reproduces the cow.">
+<style>{{.CSS}}</style>
 </head>
 <body>
-<pre id="art">{{.Art}}</pre>
+<main data-columns="{{.Columns}}">
+  <p class="wordmark">gowsay</p>
+  <div class="well">
+    <pre class="art" id="art" aria-hidden="true" style="--cols: {{.Cols}}">{{.Art}}</pre>
+    <p class="sr" id="said">a cow {{if eq .Action "think"}}thinks{{else}}says{{end}}: {{.Said}}</p>
+
+    <p class="entry">
+      <span class="prompt" aria-hidden="true">&gt;</span>
+      <textarea id="msg" rows="1" aria-label="message" spellcheck="false" autocomplete="off">{{.Text}}</textarea>
+    </p>
+    <p class="capnote" id="capnote" role="alert" hidden>8,192-byte cap reached. the rest of your message is not sent.</p>
+
+    <div class="controls" id="controls">
+      <button class="trigger" id="cowTrigger" type="button"
+        aria-haspopup="listbox" aria-controls="picker" aria-expanded="false">/cow <span class="val" id="cowVal">{{.Cow}}</span></button>
+      <button class="trigger" id="moodTrigger" type="button"
+        aria-haspopup="listbox" aria-controls="picker" aria-expanded="false">/mood <span class="val" id="moodVal">{{if .Mood}}{{.Mood}}{{else}}none{{end}}</span></button>
+      <button id="think" type="button" aria-pressed="{{if eq .Action "think"}}true{{else}}false{{end}}" aria-label="make it think">/think</button>
+      <span class="acts">
+        <button id="copy" type="button">copy</button>
+        <button id="share" type="button">share</button>
+      </span>
+    </div>
+    <p id="status" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
+    <p id="alert" class="sr" role="alert"></p>
+
+    <noscript><p class="same">gowsay needs JavaScript for the live cow. This one came from the server.</p></noscript>
+  </div>
+
+  <div class="lower">
+    <details>
+      <summary>Slack: /moo, self-hosted</summary>
+      <p><code>/moo [think|surprise] [cow] [mood] message</code></p>
+      <p>Needs a Slack app slash command pointed at your gowsay host, with <code>SLACK_SIGNING_SECRET</code> set. Replies in the channel with the cow in a code block.</p>
+      <p class="dim">Setup: README → Slack Command.</p>
+    </details>
+    <p class="same"><span class="seg">The same cow in a terminal: <code>gowsay "hi"</code></span> <span class="seg">· <a href="https://github.com/1mb-dev/gowsay#install">install</a></span> <span class="seg">· <a href="https://github.com/1mb-dev/gowsay">source</a></span></p>
+  </div>
+</main>
+
+<div class="picker" id="picker" hidden>
+  <div class="head">
+    <span class="title" id="pickerTitle">cows</span>
+    <span class="fp" aria-hidden="true">&gt;</span>
+    <input class="filter" id="filter" type="text" placeholder="filter"
+      autocomplete="off" spellcheck="false" role="combobox"
+      aria-expanded="true" aria-controls="options" aria-autocomplete="list">
+  </div>
+  <ul id="options" role="listbox" aria-label="cows"></ul>
+  <p class="empty" id="empty" hidden>no match</p>
+</div>
+
+<script>{{.JS}}</script>
 </body>
 </html>

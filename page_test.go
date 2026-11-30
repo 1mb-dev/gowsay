@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"io"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,21 +21,22 @@ func escapeArt(s string) string {
 	return strings.ReplaceAll(template.HTMLEscapeString(s), "+", "&#43;")
 }
 
-const artOpen = `<pre id="art">`
-
 // artOf returns the bytes inside the art element.
 func artOf(t *testing.T, body string) string {
 	t.Helper()
-	i := strings.Index(body, artOpen)
+	i := strings.Index(body, `id="art"`)
 	if i < 0 {
-		t.Fatalf("page has no %s element:\n%s", artOpen, body)
+		t.Fatalf("page has no art element:\n%s", body)
 	}
-	rest := body[i+len(artOpen):]
-	j := strings.Index(rest, "</pre>")
-	if j < 0 {
+	_, afterOpen, ok := strings.Cut(body[i:], ">")
+	if !ok {
 		t.Fatal("art element is not closed")
 	}
-	return rest[:j]
+	inner, _, ok := strings.Cut(afterOpen, "</pre>")
+	if !ok {
+		t.Fatal("art element is not closed")
+	}
+	return inner
 }
 
 func newPageServer(t *testing.T) *httptest.Server {
@@ -147,14 +149,106 @@ func TestPageServerRendersCow(t *testing.T) {
 	}
 }
 
+func TestPageRejectsUnknownPaths(t *testing.T) {
+	srv := newPageServer(t)
+	for _, path := range []string{"/nope", "/static/app.js", "/index.html", "/api/nope"} {
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != 404 {
+			t.Errorf("GET %s = %d, want 404", path, resp.StatusCode)
+		}
+	}
+}
+
+// TestPageNoSubresources: one response carries the document, the stylesheet and
+// the client. A page that fetches its own assets is a second request on the
+// critical path and a second thing to cache-bust.
+func TestPageNoSubresources(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/")
+	for _, want := range []string{`<link rel="stylesheet"`, `<script src=`, `<img src=`, "url("} {
+		if strings.Contains(body, want) {
+			t.Errorf("page references a sub-resource: %q", want)
+		}
+	}
+}
+
+// TestEntryFirst: the page's whole job is the input, so nothing focusable
+// precedes it and nothing reorders it visually.
+func TestEntryFirst(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/")
+	iText := strings.Index(body, "<textarea")
+	iButton := strings.Index(body, "<button")
+	iLink := strings.Index(body, "<a ")
+	if iText < 0 {
+		t.Fatal("page has no textarea")
+	}
+	for name, i := range map[string]int{"button": iButton, "link": iLink} {
+		if i >= 0 && i < iText {
+			t.Errorf("a %s precedes the message field", name)
+		}
+	}
+	if m := positiveTabIndex.FindString(body); m != "" {
+		t.Errorf("page sets a positive tabindex: %q", m)
+	}
+}
+
+var positiveTabIndex = regexp.MustCompile(`tabindex="[1-9]`)
+
+func TestPageAccessibilityText(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/?t=hello&a=think")
+
+	i := strings.Index(body, `id="art"`)
+	if i < 0 {
+		t.Fatal("page has no art element")
+	}
+	start := strings.LastIndex(body[:i], "<pre")
+	if start < 0 {
+		t.Fatal("the art element is not a <pre>")
+	}
+	end := start + strings.IndexByte(body[start:], '>')
+	if tag := body[start:end]; !strings.Contains(tag, `aria-hidden="true"`) {
+		t.Errorf("art element is not aria-hidden: %q", tag)
+	}
+
+	if !strings.Contains(body, `<p class="sr" id="said">a cow thinks: hello`) {
+		t.Error("the art has no static text equivalent in reading order")
+	}
+	for _, want := range []string{
+		`role="status" aria-live="polite"`,
+		`id="capnote" role="alert"`,
+		`aria-label="message"`,
+		"<noscript>",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page is missing %q", want)
+		}
+	}
+}
+
 func TestPageArtCarriesNoLiveMarkup(t *testing.T) {
 	srv := newPageServer(t)
 	body := fetchPage(t, srv, srv.URL+"/?t=%3Cscript%3Ealert(1)%3C%2Fscript%3E")
 
-	if strings.Contains(body, "<script>") {
-		t.Error("page contains a live <script> element")
+	art := artOf(t, body)
+	if strings.Contains(art, "<script") {
+		t.Errorf("art contains a live element: %q", art)
 	}
-	if !strings.Contains(body, "&lt;script&gt;") {
-		t.Error("page does not contain the escaped script text")
+	if !strings.Contains(art, "&lt;script&gt;") {
+		t.Errorf("art does not carry the escaped text: %q", art)
+	}
+
+	// The document's only script element is the injected client, and only
+	// that one: an art value reaching the parser would add a second.
+	if n := strings.Count(body, "<script>"); n != 1 {
+		t.Errorf("document has %d <script> elements, want 1", n)
+	}
+	if n := strings.Count(body, "</script>"); n != 1 {
+		t.Errorf("document has %d </script> elements, want 1", n)
 	}
 }

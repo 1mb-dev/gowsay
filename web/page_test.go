@@ -1,0 +1,274 @@
+package web
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := pageFS.ReadFile(name)
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	return string(b)
+}
+
+func stylesheet(t *testing.T) string { return readFile(t, cssFile) }
+
+var motionRe = regexp.MustCompile(`\btransition\b|\banimation\b|@keyframes|\bscroll-behavior\b|scrollIntoView`)
+
+// TestNoMotion: the page has no authored motion. The caret and the discrete
+// state swaps are the only movement, so there is nothing for a reduced-motion
+// query to disable — which is the point.
+func TestNoMotion(t *testing.T) {
+	for _, f := range []struct{ name, src string }{
+		{cssFile, stylesheet(t)},
+		{jsFile, readFile(t, jsFile)},
+	} {
+		// \b keeps "overscroll-behavior" from counting as "scroll-behavior".
+		if loc := motionRe.FindString(f.src); loc != "" {
+			t.Errorf("%s contains %q", f.name, loc)
+		}
+	}
+}
+
+// TestNoOpacity: dim text is a token, not a multiplied one. An opacity halves a
+// measured ratio without the contrast table noticing.
+func TestNoOpacity(t *testing.T) {
+	for _, f := range []struct{ name, src string }{
+		{cssFile, stylesheet(t)},
+		{jsFile, readFile(t, jsFile)},
+	} {
+		if strings.Contains(f.src, "opacity") {
+			t.Errorf("%s sets opacity", f.name)
+		}
+	}
+}
+
+// TestNoWebfonts: the page sets type in the visitor's own mono. A negative byte
+// guard — it proves absence in what we serve, not what the OS resolves.
+func TestNoWebfonts(t *testing.T) {
+	src := stylesheet(t)
+	if !strings.Contains(src, "monospace") {
+		t.Error("the font stack does not end in a generic monospace")
+	}
+	for _, want := range []string{"@font-face", "fonts.googleapis", "fonts.gstatic", ".woff", "font-display"} {
+		if strings.Contains(src, want) {
+			t.Errorf("stylesheet contains %q", want)
+		}
+	}
+}
+
+// focusable is every element on the page that can take focus. Each needs a
+// :focus-visible rule; a suppression without one is the defect.
+var focusable = []string{"button", "textarea", "input", "summary", "a"}
+
+func TestFocusRing(t *testing.T) {
+	src := stylesheet(t)
+	for _, el := range focusable {
+		if !hasFocusRule(src, el) {
+			t.Errorf("no :focus-visible rule for %s: the element can be focused with no visible ring", el)
+		}
+	}
+}
+
+// hasFocusRule reports whether some :focus-visible rule's selector names el.
+func hasFocusRule(src, el string) bool {
+	for i := 0; ; {
+		k := strings.Index(src[i:], ":focus-visible")
+		if k < 0 {
+			return false
+		}
+		pos := i + k
+		start := strings.LastIndexAny(src[:pos], "{};") + 1
+		for _, tok := range strings.FieldsFunc(src[start:pos], func(r rune) bool {
+			return r < 'a' || r > 'z'
+		}) {
+			if tok == el {
+				return true
+			}
+		}
+		i = pos + 1
+	}
+}
+
+type rgb struct{ r, g, b float64 }
+
+func parseHex(s string) (rgb, bool) {
+	s = strings.TrimSpace(s)
+	if len(s) != 7 || s[0] != '#' {
+		return rgb{}, false
+	}
+	v, err := strconv.ParseUint(s[1:], 16, 32)
+	if err != nil {
+		return rgb{}, false
+	}
+	return rgb{
+		r: float64(v>>16&0xff) / 255,
+		g: float64(v>>8&0xff) / 255,
+		b: float64(v&0xff) / 255,
+	}, true
+}
+
+func channel(c float64) float64 {
+	if c <= 0.03928 {
+		return c / 12.92
+	}
+	return math.Pow((c+0.055)/1.055, 2.4)
+}
+
+func luminance(c rgb) float64 {
+	return 0.2126*channel(c.r) + 0.7152*channel(c.g) + 0.0722*channel(c.b)
+}
+
+func contrast(a, b rgb) float64 {
+	la, lb := luminance(a), luminance(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+// theme maps a CSS custom property to its declared value, var() aliases kept
+// as written so they can be resolved against the same theme.
+type theme map[string]string
+
+func parseDecls(block string) theme {
+	th := theme{}
+	for decl := range strings.SplitSeq(block, ";") {
+		name, val, ok := strings.Cut(decl, ":")
+		name = strings.TrimSpace(name)
+		if !ok || !strings.HasPrefix(name, "--") {
+			continue
+		}
+		th[name] = strings.TrimSpace(val)
+	}
+	return th
+}
+
+// parseRoots returns the :root blocks in source order: dark first, the light
+// media-query block second.
+func parseRoots(src string) []theme {
+	var out []theme
+	for {
+		i := strings.Index(src, ":root")
+		if i < 0 {
+			break
+		}
+		src = src[i:]
+		j := strings.IndexByte(src, '}')
+		if j < 0 {
+			break
+		}
+		out = append(out, parseDecls(src[:j]))
+		src = src[j:]
+	}
+	return out
+}
+
+// color resolves a token through its var() aliases and returns its value.
+func (th theme) color(name string) (rgb, bool) {
+	v, ok := th[name]
+	for depth := 0; ok && depth < 8; depth++ {
+		inner, isVar := strings.CutPrefix(v, "var(")
+		if !isVar {
+			break
+		}
+		v, ok = th[strings.TrimSuffix(inner, ")")]
+	}
+	return parseHex(v)
+}
+
+// contrastPairs is every pair the design uses. Text is 4.5:1; a functional edge
+// is 3:1.
+var contrastPairs = []struct {
+	fg, bg string
+	min    float64
+}{
+	{"--ink", "--bg", 4.5},
+	{"--dim", "--bg", 4.5},
+	{"--line", "--bg", 3.0},
+	{"--accent-fg", "--accent-bg", 4.5},
+	{"--ink", "--surface", 4.5},
+	{"--dim", "--surface", 4.5},
+	{"--line", "--surface", 3.0},
+}
+
+func checkTheme(t *testing.T, name string, th theme) {
+	t.Helper()
+	for token, v := range th {
+		c, ok := parseHex(v)
+		if !ok {
+			continue // an alias; its value is checked through the pairs
+		}
+		if c.r != c.g || c.g != c.b {
+			t.Errorf("%s %s = %s is not neutral", name, token, v)
+		}
+	}
+	for _, p := range contrastPairs {
+		fg, okFG := th.color(p.fg)
+		bg, okBG := th.color(p.bg)
+		if !okFG || !okBG {
+			t.Errorf("%s: cannot resolve %s or %s", name, p.fg, p.bg)
+			continue
+		}
+		if got := contrast(fg, bg); got < p.min {
+			t.Errorf("%s: %s on %s = %.2f:1, want >= %.1f", name, p.fg, p.bg, got, p.min)
+		}
+	}
+}
+
+// themes returns the dark palette and the light one layered over it: the light
+// block redefines only the tokens it changes and inherits the rest.
+func themes(t *testing.T) (theme, theme) {
+	t.Helper()
+	blocks := parseRoots(stylesheet(t))
+	if len(blocks) != 2 {
+		t.Fatalf("found %d :root blocks, want 2 (dark, then the light media block)", len(blocks))
+	}
+	dark := blocks[0]
+	light := theme{}
+	for name, v := range dark {
+		light[name] = v
+	}
+	for name, v := range blocks[1] {
+		light[name] = v
+	}
+	return dark, light
+}
+
+func TestContrastTokens(t *testing.T) {
+	dark, light := themes(t)
+	checkTheme(t, "dark", dark)
+	checkTheme(t, "light", light)
+}
+
+// TestContrastTokenFixture proves the check can fail: the same value must fail
+// against the dark field and pass against the light one, so both blocks are
+// read and the ratio really is computed.
+func TestContrastTokenFixture(t *testing.T) {
+	dark, light := themes(t)
+	dark["--dim"] = "#737373"
+	light["--dim"] = "#737373"
+
+	if got := ratioOf(t, dark, "--dim", "--bg"); got >= 4.5 {
+		t.Errorf("fixture on dark = %.2f:1, want < 4.5: the check cannot see a failing token", got)
+	}
+	if got := ratioOf(t, light, "--dim", "--bg"); got < 4.5 {
+		t.Errorf("fixture on light = %.2f:1, want >= 4.5: the light block is not being read", got)
+	}
+}
+
+func ratioOf(t *testing.T, th theme, fg, bg string) float64 {
+	t.Helper()
+	a, okA := th.color(fg)
+	b, okB := th.color(bg)
+	if !okA || !okB {
+		t.Fatalf("cannot resolve %s or %s", fg, bg)
+	}
+	return contrast(a, b)
+}
