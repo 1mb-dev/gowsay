@@ -84,9 +84,9 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// The reader above caps a body; only a query-sourced value can exceed
-		// the page's limit. Normalise first: invalid UTF-8 expands to U+FFFD,
-		// so the raw length understates what renders.
-		if r.PostFormValue(fieldText) == "" &&
+		// the page's limit. Normalise first: the cap applies to what renders,
+		// and normalisation changes length in either direction.
+		if _, inBody := r.PostForm[fieldText]; !inBody &&
 			len(normalizeText(r.URL.Query().Get(fieldText))) > maxInputBytes {
 			writeJSONError(w,
 				fmt.Sprintf("text in the query is limited to %d bytes; send larger text in a POST body", maxInputBytes),
