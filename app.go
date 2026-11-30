@@ -154,22 +154,28 @@ func runServer() {
 	slog.SetDefault(logger)
 
 	m := api.NewModule()
+	if m.SayStatus() == "disabled" {
+		slog.Warn("/say disabled: SLACK_SIGNING_SECRET is not set")
+	} else {
+		slog.Info("/say auth", "mode", "slack-signature")
+	}
 
-	// Legacy Slack endpoint (server-to-server; no browser origin needs it)
-	http.HandleFunc("/say", m.Gowsay)
+	// Slack endpoint (server-to-server; signature-verified)
+	http.HandleFunc("POST /say", m.Gowsay)
+	http.HandleFunc("/say", methodNotAllowed)
 
 	// New API endpoints (with CORS)
 	http.HandleFunc("/api/moo", api.CORS(m.APIMoo))
 	http.HandleFunc("/api/cows", api.CORS(m.APICows))
 	http.HandleFunc("/api/moods", api.CORS(m.APIMoods))
-	http.HandleFunc("/health", api.CORS(api.Health(version)))
+	http.HandleFunc("/health", api.CORS(api.Health(version, m.SayStatus())))
 
 	// Web UI - serve at root
 	http.Handle("/", api.ServeWeb())
 
-	fmt.Println(api.GetBanner(version))
+	fmt.Println(api.GetBanner(version, m.SayStatus()))
 	slog.Info("routes registered",
-		"endpoints", []string{"/", "/say", "/api/moo", "/api/cows", "/api/moods", "/health"})
+		"endpoints", []string{"/", "POST /say", "/api/moo", "/api/cows", "/api/moods", "/health"})
 
 	// Get port from environment or use default
 	port := os.Getenv("PORT")
@@ -211,4 +217,11 @@ func runServer() {
 	}
 
 	slog.Info("server stopped")
+}
+
+// methodNotAllowed answers methods other than POST on /say. The /say pattern
+// exists so the root file server does not answer GET /say with a 404.
+func methodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Allow", http.MethodPost)
+	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }

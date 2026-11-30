@@ -1,24 +1,40 @@
 package api
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
 )
 
+const (
+	// maxSignatureSkew bounds the replay window Slack recommends.
+	maxSignatureSkew = 5 * time.Minute
+	// rejectLogInterval caps rejection log lines per reason.
+	rejectLogInterval = 5 * time.Second
+)
+
+// Slash request rejection reasons, logged as a label so operators can tell a
+// missing secret from a clock fault without exposing the request.
+const (
+	reasonNoSecret         = "no-secret"
+	reasonBadSignature     = "bad-signature"
+	reasonExpiredTimestamp = "expired-timestamp"
+)
+
 // NewModule creates a new API handler module with configuration from environment
 func NewModule() *Module {
-	token := os.Getenv("GOWSAY_TOKEN")
-	if token == "" {
-		token = "devel"
-	}
-
 	columns := 40
 	if colStr := os.Getenv("GOWSAY_COLUMNS"); colStr != "" {
 		if col, err := strconv.Atoi(colStr); err == nil && col > 0 {
@@ -27,9 +43,17 @@ func NewModule() *Module {
 	}
 
 	return &Module{
-		token:   token,
-		columns: columns,
+		signingSecret: os.Getenv(envSigningSecret),
+		columns:       columns,
 	}
+}
+
+// SayStatus reports whether /say can authenticate requests, for /health.
+func (m *Module) SayStatus() string {
+	if m.signingSecret == "" {
+		return "disabled"
+	}
+	return "enabled"
 }
 
 // Gowsay handles Slack /moo command requests
@@ -39,6 +63,24 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+
+	if reason := m.verifySlackRequest(r, body, time.Now()); reason != "" {
+		m.reject(w, reason)
+		return
+	}
+
+	// Every field comes from the same bytes the signature covered.
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	if err := parseForm(r); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -47,13 +89,7 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	token := r.FormValue(fieldToken)
-	if os.Getenv(envKey) == envProduction && token != m.token && token != defaultTokenValue {
-		m.motd(w)
-		return
-	}
-
-	text := r.FormValue(fieldText)
+	text := r.PostFormValue(fieldText)
 	if strings.TrimSpace(text) == "" {
 		m.motd(w)
 		return
@@ -80,7 +116,7 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 			parts = []string{cow.RandomMessage()}
 		}
 		output := cow.Render(parts, cow.RandomCow(), cow.RandomMood(), cow.ActionSay, m.columns)
-		writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: fmt.Sprintf("```\n%s\n```", output)}, http.StatusOK)
+		writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: formatSlackCode(output)}, http.StatusOK)
 		return
 	}
 
@@ -117,7 +153,49 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("slack command", "command", "/moo", "action", action, "cow", cowName, "mood", mood, "text_len", len(strings.Join(parts, " ")))
 	output := cow.Render(parts, cowName, mood, action, m.columns)
-	writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: fmt.Sprintf("```\n%s\n```", output)}, http.StatusOK)
+	writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: formatSlackCode(output)}, http.StatusOK)
+}
+
+// verifySlackRequest returns a rejection reason, or "" when the signature is valid.
+func (m *Module) verifySlackRequest(r *http.Request, body []byte, now time.Time) string {
+	if m.signingSecret == "" {
+		return reasonNoSecret
+	}
+	timestamp := r.Header.Get(slackTimestampHeader)
+	secs, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil {
+		return reasonBadSignature
+	}
+	if now.Sub(time.Unix(secs, 0)).Abs() > maxSignatureSkew {
+		return reasonExpiredTimestamp
+	}
+
+	mac := hmac.New(sha256.New, []byte(m.signingSecret))
+	mac.Write([]byte(signatureVersion + ":" + timestamp + ":"))
+	mac.Write(body)
+	want := signaturePrefix + hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(want), []byte(r.Header.Get(slackSignatureHeader))) {
+		return reasonBadSignature
+	}
+	return ""
+}
+
+func (m *Module) reject(w http.ResponseWriter, reason string) {
+	if m.rejectLog.allow(reason, time.Now()) {
+		slog.Warn("slack request rejected", "reason", reason)
+	}
+	http.Error(w, "unauthorized", http.StatusUnauthorized)
+}
+
+// formatSlackCode renders Slack's fenced code block. Backtick runs are removed
+// so user text cannot close the fence, and &<> are entity-encoded because Slack
+// treats them as control characters.
+func formatSlackCode(output string) string {
+	output = strings.ReplaceAll(output, "```", " ")
+	output = strings.ReplaceAll(output, "&", "&amp;")
+	output = strings.ReplaceAll(output, "<", "&lt;")
+	output = strings.ReplaceAll(output, ">", "&gt;")
+	return "```\n" + output + "\n```"
 }
 
 func (m *Module) motd(w http.ResponseWriter) {
@@ -136,4 +214,23 @@ func sanitize(s []string) []string {
 		}
 	}
 	return r
+}
+
+// reasonLimiter caps log lines per rejection reason.
+type reasonLimiter struct {
+	mu   sync.Mutex
+	last map[string]time.Time
+}
+
+func (l *reasonLimiter) allow(reason string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.last == nil {
+		l.last = make(map[string]time.Time)
+	}
+	if last, ok := l.last[reason]; ok && now.Sub(last) < rejectLogInterval {
+		return false
+	}
+	l.last[reason] = now
+	return true
 }

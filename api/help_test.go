@@ -58,14 +58,13 @@ func TestGetHelpString(t *testing.T) {
 
 func TestGetBanner(t *testing.T) {
 	testVersion := "v1.2.3-test"
-	t.Setenv(envKey, "testing")
 
-	banner := GetBanner(testVersion)
+	banner := GetBanner(testVersion, "disabled")
 
 	sections := []string{
 		"gowsay",
 		testVersion,
-		"testing",
+		"say: disabled",
 		"Usage:",
 		"Cows:",
 		"Moods:",
@@ -86,7 +85,7 @@ func TestGetBanner(t *testing.T) {
 	if !strings.Contains(firstLine, "["+testVersion+"]") {
 		t.Error("First line should contain version in brackets")
 	}
-	if !strings.Contains(firstLine, "[testing]") {
-		t.Error("First line should contain environment in brackets")
+	if !strings.Contains(firstLine, "[say: disabled]") {
+		t.Error("First line should contain the say status in brackets")
 	}
 }

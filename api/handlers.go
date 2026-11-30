@@ -37,6 +37,7 @@ type ErrorResponse struct {
 type HealthResponse struct {
 	Status  string `json:"status"`
 	Version string `json:"version"`
+	Say     string `json:"say"`
 }
 
 // parseForm parses the request body for its content type. ParseMultipartForm
@@ -148,9 +149,9 @@ func (m *Module) APIMoods(w http.ResponseWriter, r *http.Request) {
 }
 
 // Health handles /health endpoint
-func Health(version string) http.HandlerFunc {
+func Health(version, say string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, HealthResponse{Status: "ok", Version: version}, http.StatusOK)
+		writeJSON(w, HealthResponse{Status: "ok", Version: version, Say: say}, http.StatusOK)
 	}
 }
 
