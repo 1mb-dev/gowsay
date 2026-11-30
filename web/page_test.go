@@ -66,10 +66,14 @@ func TestNoWebfonts(t *testing.T) {
 }
 
 // TestCapIsServerRendered: the page's byte cap has one source, the server. A
-// second literal in the client is the copy that drifts.
+// literal in the client is the copy that drifts.
 func TestCapIsServerRendered(t *testing.T) {
-	if js := readFile(t, jsFile); !strings.Contains(js, "main.dataset.cap") {
-		t.Error("the client keeps its own copy of the input cap")
+	js := readFile(t, jsFile)
+	if !strings.Contains(js, "main.dataset.cap") {
+		t.Error("the client does not read the cap from the page")
+	}
+	if strings.Contains(js, "8192") {
+		t.Error("the client carries its own copy of the cap")
 	}
 }
 

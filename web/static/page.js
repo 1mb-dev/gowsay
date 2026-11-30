@@ -20,7 +20,9 @@
   var seq = 0, timer = null, ctl = null, composing = false;
   var pick = null;
 
-  var CAP = Number(main.dataset.cap) || 8192;
+  // The server renders the cap; 0 means the attribute is missing, in which
+  // case the client sends what it has and the server's own limits decide.
+  var CAP = Number(main.dataset.cap) || 0;
   var encoder = new TextEncoder();
   var columns = Number(main.dataset.columns) || 40;
 
@@ -71,7 +73,7 @@
     // The capnote promises that the rest of an over-cap message is not sent, and
     // every path that renders (typing, /think, a pick, a resize) goes through
     // here, so the truncation belongs here rather than in the input handler.
-    var text = truncateBytes(msg.value, CAP);
+    var text = CAP ? truncateBytes(msg.value, CAP) : msg.value;
     text = text.trim() ? text : "moo.";
     // The reading-order equivalent carries the message, not the art: the art's
     // characters are soup and stay out of the accessibility tree entirely.
@@ -259,7 +261,7 @@
   msg.addEventListener("input", function () {
     autoGrow();
     if (composing) return;
-    if (encoder.encode(msg.value).length > CAP) {
+    if (CAP && encoder.encode(msg.value).length > CAP) {
       clearTimeout(timer);
       capnote.hidden = false;
       return;
@@ -323,7 +325,7 @@
     timer = setTimeout(render, 250);
   });
 
-  if (encoder.encode(msg.value).length > CAP) {
+  if (CAP && encoder.encode(msg.value).length > CAP) {
     msg.value = truncateBytes(msg.value, CAP);
     capnote.hidden = false;
   }
