@@ -3,6 +3,9 @@ package cow
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	runewidth "github.com/mattn/go-runewidth"
 )
 
 func TestRender(t *testing.T) {
@@ -176,9 +179,9 @@ func TestRenderClampsColumns(t *testing.T) {
 	const text = "the quick brown fox jumps over the lazy dog and keeps running far away"
 	for _, columns := range []int{-5, 0} {
 		out := Render([]string{text}, "default", "", ActionSay, columns)
-		for _, line := range strings.Split(out, "\n") {
-			if len(line) > defaultColumns+4 {
-				t.Errorf("columns=%d: line width %d exceeds %d: %q", columns, len(line), defaultColumns+4, line)
+		for line := range strings.SplitSeq(out, "\n") {
+			if runewidth.StringWidth(line) > defaultColumns+4 {
+				t.Errorf("columns=%d: line width %d exceeds %d: %q", columns, runewidth.StringWidth(line), defaultColumns+4, line)
 			}
 		}
 	}
@@ -417,5 +420,188 @@ func TestRender_SpecialCharacters(t *testing.T) {
 				t.Error("Special characters should not break rendering")
 			}
 		})
+	}
+}
+
+// stripLayout removes the characters wrapping may add or drop.
+func stripLayout(s string) string {
+	s = strings.ReplaceAll(s, " ", "")
+	return strings.ReplaceAll(s, "\n", "")
+}
+
+// zwjFamily builds a family emoji with zero-width joiners; the joiners are
+// runes here because a literal in source trips staticcheck ST1018.
+func zwjFamily() string {
+	return string([]rune{0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467})
+}
+
+func TestWrapLines(t *testing.T) {
+	const cjk = "你好世界你好世界你好世界" // 12 runes, 24 cells
+	tests := []struct {
+		name    string
+		in      string
+		columns int
+		want    []string
+		soft    bool // a single cluster wider than columns may exceed it
+	}{
+		{"cjk", cjk, 10, []string{"你好世界你", "好世界你好", "世界"}, false},
+		{"long token", strings.Repeat("a", 120), 20, nil, false},
+		{"prose", "the quick brown fox jumps over the lazy dog", 20, nil, false},
+		{"mixed", "ab 你好世界", 10, []string{"ab 你好世", "界"}, false},
+		{"newline", "line1\nline2", 40, []string{"line1", "line2"}, false},
+		{"double space", "a  b", 40, []string{"a  b"}, false},
+		{"tab", "a\tb", 40, []string{"a        b"}, false},
+		{"wide rune at one column", "你好", 1, []string{"你", "好"}, true},
+		{"space at one column", "a b", 1, []string{"a", "b"}, false},
+		{"spaces only at one column", "   ", 1, []string{""}, false},
+		{"ideographic space", "　", 40, []string{"　"}, false},
+		{"empty", "", 40, []string{""}, false},
+		{"zwj emoji", zwjFamily() + " ok", 40, []string{zwjFamily() + " ok"}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := strings.ReplaceAll(tt.in, "\t", "        ")
+			got := wrapLines(in, tt.columns)
+			if tt.want != nil && (len(got) != len(tt.want) || strings.Join(got, "\n") != strings.Join(tt.want, "\n")) {
+				t.Errorf("wrapLines(%q, %d) = %q, want %q", tt.in, tt.columns, got, tt.want)
+			}
+			for _, line := range got {
+				w := runewidth.StringWidth(line)
+				if w > tt.columns && (!tt.soft || utf8.RuneCountInString(line) != 1) {
+					t.Errorf("line %q is %d cells, over columns=%d", line, w, tt.columns)
+				}
+			}
+			if stripLayout(strings.Join(got, "")) != stripLayout(in) {
+				t.Errorf("wrapping lost or reordered text: %q -> %q", in, got)
+			}
+		})
+	}
+}
+
+// balloonLines returns everything up to the closing border. Cow art is wider
+// than the balloon and must not be measured against the column budget.
+func balloonLines(out string) []string {
+	lines := strings.Split(out, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if len(trimmed) > 1 && strings.Trim(trimmed, "-") == "" {
+			return lines[:i+1]
+		}
+	}
+	return lines
+}
+
+func assertBalloon(t *testing.T, out string, columns int) {
+	t.Helper()
+	lines := balloonLines(out)
+	if len(lines) < 3 {
+		t.Fatalf("no balloon in output: %q", out)
+	}
+	border := runewidth.StringWidth(lines[0])
+	if got := runewidth.StringWidth(lines[len(lines)-1]); got != border {
+		t.Errorf("top border is %d cells, bottom border is %d", border, got)
+	}
+	if border > columns+3 {
+		t.Errorf("balloon border is %d cells, over columns+3=%d", border, columns+3)
+	}
+	for _, line := range lines[1 : len(lines)-1] {
+		if got := runewidth.StringWidth(line); got != border+1 {
+			t.Errorf("content line %q is %d cells, want %d", line, got, border+1)
+		}
+	}
+}
+
+func TestRenderBalloonWidths(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    []string
+		columns int
+	}{
+		{"cjk", []string{"你好世界你好世界你好世界"}, 10},
+		{"long token", []string{strings.Repeat("a", 120)}, 20},
+		{"prose", []string{"the quick brown fox jumps over the lazy dog"}, 20},
+		{"mixed", []string{"ab 你好世界"}, 10},
+		{"empty string", []string{""}, 40},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertBalloon(t, Render(tt.text, "default", "", ActionSay, tt.columns), tt.columns)
+		})
+	}
+}
+
+func TestRenderCowKeepsAngleBrackets(t *testing.T) {
+	for name, art := range cows {
+		out := renderCow(&Face{Eyes: "o", Tongue: " ", Thoughts: "\\", cowfile: name})
+		if strings.Contains(out, "&lt;") || strings.Contains(out, "&gt;") || strings.Contains(out, "&amp;") {
+			t.Errorf("%s: art was entity-encoded", name)
+		}
+		if strings.Contains(art, "<") != strings.Contains(out, "<") {
+			t.Errorf("%s: a literal < was lost or invented", name)
+		}
+	}
+}
+
+func TestRenderCowLeavesNoPlaceholders(t *testing.T) {
+	for name := range cows {
+		out := renderCow(&Face{Eyes: "E", Tongue: "T", Thoughts: "X", cowfile: name})
+		if strings.Contains(out, "{{") {
+			t.Errorf("%s: placeholder left after render", name)
+		}
+	}
+}
+
+func TestRenderCowDoesNotRescanValues(t *testing.T) {
+	out := renderCow(&Face{Eyes: "{{.Thoughts}}", Tongue: "T", Thoughts: "X", cowfile: "apt"})
+	if !strings.Contains(out, "{{.Thoughts}}") {
+		t.Error("a placeholder-shaped value should be emitted literally, not re-substituted")
+	}
+}
+
+func TestRenderEmptyInput(t *testing.T) {
+	out := Render([]string{""}, "default", "", ActionSay, 40)
+	lines := strings.Split(out, "\n")
+	if len(lines) < 3 || lines[0] != " __" || lines[1] != "<  >" || lines[2] != " --" {
+		t.Errorf("empty input should draw a zero-width balloon, got %q", lines[:min(3, len(lines))])
+	}
+}
+
+func TestRenderNilInput(t *testing.T) {
+	assertBalloon(t, Render(nil, "default", "", ActionSay, 40), 40)
+}
+
+func TestRenderTotalFunction(t *testing.T) {
+	inputs := [][]string{
+		nil,
+		{},
+		{""},
+		{"   "},
+		{"\t"},
+		{"a\tb"},
+		{"a\nb"},
+		{"\x00a"},
+		{"é"},
+		{zwjFamily()},
+		{strings.Repeat("a", 64<<10)},
+	}
+	for _, columns := range []int{1, 500} {
+		for _, in := range inputs {
+			out := Render(in, "default", "", ActionSay, columns)
+			if out == "" {
+				t.Errorf("columns=%d input=%q: empty output", columns, in)
+			}
+			if !utf8.ValidString(out) {
+				t.Errorf("columns=%d input=%q: output is not valid UTF-8", columns, in)
+			}
+		}
+	}
+}
+
+func BenchmarkRenderLargeToken(b *testing.B) {
+	text := []string{strings.Repeat("a", 64<<10)}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = Render(text, "default", "", ActionSay, 40)
 	}
 }

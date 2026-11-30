@@ -423,3 +423,34 @@ func TestModule_SayStatus(t *testing.T) {
 		t.Errorf("SayStatus() = %q, want enabled", got)
 	}
 }
+
+func TestModule_GowsayJoinsWords(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+	}{
+		{"plain", "hello integration"},
+		{"think", "think apt hello integration"},
+		{"surprise", "surprise hello integration"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := []byte(url.Values{"text": {tt.text}}.Encode())
+			req := newSignedRequest(t, "/say", body, time.Now())
+			w := httptest.NewRecorder()
+
+			newSignedModule().Gowsay(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+			}
+			resp := decodeSlackResponse(t, w)
+			for line := range strings.SplitSeq(resp.Text, "\n") {
+				if strings.Contains(line, "hello") && strings.Contains(line, "integration") {
+					return
+				}
+			}
+			t.Errorf("message should render on one balloon line, got:\n%s", resp.Text)
+		})
+	}
+}

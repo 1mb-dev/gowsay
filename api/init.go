@@ -112,7 +112,7 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 		if len(parts) == 0 {
 			parts = []string{cow.RandomMessage()}
 		}
-		output := cow.Render(parts, cow.RandomCow(), cow.RandomMood(), cow.ActionSay, m.columns)
+		output := cow.Render([]string{strings.Join(parts, " ")}, cow.RandomCow(), cow.RandomMood(), cow.ActionSay, m.columns)
 		writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: formatSlackCode(output)}, http.StatusOK)
 		return
 	}
@@ -149,7 +149,7 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slog.Info("slack command", "command", "/moo", "action", action, "cow", cowName, "mood", mood, "text_len", len(strings.Join(parts, " ")))
-	output := cow.Render(parts, cowName, mood, action, m.columns)
+	output := cow.Render([]string{strings.Join(parts, " ")}, cowName, mood, action, m.columns)
 	writeJSON(w, SlackResponse{ResponseType: responseInChannel, Text: formatSlackCode(output)}, http.StatusOK)
 }
 

@@ -147,30 +147,27 @@ This approach avoids complex subcommand parsers (like Cobra) while keeping the i
 The heart of the application is a single function in `cow/render.go`:
 
 ```go
-func Render(text []string, cowName, moodName, action string, columns int) string {
-    // 1. Load cow template
-    cowTemplate := cows[cowName]
+func Render(text []string, cowName, mood, action string, columns int) string {
+    columns = ClampColumns(columns)
 
-    // 2. Get mood configuration
-    mood := GetMood(moodName)
+    // 1. Wrap to the column budget; empty input falls back to a random message
+    inputs := wrapText(text, columns)
+    if len(inputs) == 0 {
+        inputs = wrapText([]string{RandomMessage()}, columns)
+    }
+    width := maxWidth(inputs)
+    msgs := padLines(inputs, width)
 
-    // 3. Wrap text to column width
-    wrapped := wrapText(text, columns)
+    // 2. Build the balloon and the cow
+    face := newFace(cowName, mood)
+    balloon := buildBalloon(face, action, msgs, width)
 
-    // 4. Build speech/thought balloon
-    balloon := buildBalloon(wrapped, action)
-
-    // 5. Substitute template variables
-    result := strings.ReplaceAll(cowTemplate, "{{.Eyes}}", mood.Eyes)
-    result = strings.ReplaceAll(result, "{{.Tongue}}", mood.Tongue)
-    result = strings.ReplaceAll(result, "{{.Thoughts}}", connector(action))
-
-    return balloon + result
+    return fmt.Sprintf("%s%s", balloon, renderCow(face))
 }
 ```
 
 This function is:
-- **Pure**: No side effects, same inputs produce same outputs
+- **Pure**: No side effects. The same non-empty input produces the same output; empty input picks a random message
 - **Testable**: Easy to verify with table-driven tests
 - **Reusable**: CLI, API, and web handlers all call this function
 
@@ -196,7 +193,17 @@ cows["dragon"] = `      {{.Thoughts}}           {{.Thoughts}}
 
 The `{{.Eyes}}`, `{{.Tongue}}`, and `{{.Thoughts}}` placeholders are replaced at render time based on mood and action parameters.
 
-**Design Decision**: We use simple string replacement rather than Go's `text/template` package. This is faster, requires no parsing, and the templates are simple enough that additional features (loops, conditionals) aren't needed.
+```go
+func renderCow(f *Face) string {
+    return strings.NewReplacer(
+        "{{.Eyes}}", f.Eyes,
+        "{{.Tongue}}", f.Tongue,
+        "{{.Thoughts}}", f.Thoughts,
+    ).Replace(cows[f.cowfile])
+}
+```
+
+**Design Decision**: We substitute with a single `strings.NewReplacer` pass rather than Go's `text/template` package. Nothing is parsed per render, and because the replacer makes one non-rescanning pass, a mood value that happens to contain `{{.Eyes}}` is emitted literally instead of being substituted again.
 
 ### 4. HTTP API Design
 
@@ -359,18 +366,17 @@ fetch('/api/moo', {
 
 ## Performance Characteristics
 
-Benchmarks on an M1 MacBook Pro:
+Benchmarks on an Intel i5-8257U (macOS):
 
 ```
-BenchmarkCLIRender-8              50000    20853 ns/op    3456 B/op    45 allocs/op
-BenchmarkCLIRenderLongText-8       2000   503721 ns/op  124032 B/op   150 allocs/op
-BenchmarkAPIMoo_Concurrent-8      10000   101234 ns/op   15360 B/op   180 allocs/op
+BenchmarkCLIRender-8              339501      3581 ns/op    2793 B/op    51 allocs/op
+BenchmarkCLIRenderLongText-8        9174    131492 ns/op   66248 B/op   715 allocs/op
 ```
 
 **Typical Performance**:
-- CLI render: ~20µs (sub-millisecond)
+- CLI render: ~4µs (sub-millisecond)
 - API response: <10ms (including JSON serialization)
-- Memory: ~10MB resident, handles concurrent requests efficiently
+- Memory: ~10MB resident
 - Binary size: ~9.5MB (with embedded assets)
 
 **Bottlenecks**:
