@@ -463,7 +463,7 @@ func TestWrapLines(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			in := strings.ReplaceAll(tt.in, "\t", "        ")
 			got := wrapLines(in, tt.columns)
-			if tt.want != nil && strings.Join(got, "\n") != strings.Join(tt.want, "\n") {
+			if tt.want != nil && (len(got) != len(tt.want) || strings.Join(got, "\n") != strings.Join(tt.want, "\n")) {
 				t.Errorf("wrapLines(%q, %d) = %q, want %q", tt.in, tt.columns, got, tt.want)
 			}
 			for _, line := range got {
