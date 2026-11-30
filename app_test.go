@@ -2,371 +2,339 @@ package main
 
 import (
 	"bytes"
-	"flag"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
 )
 
-// TestRenderCLI tests the core CLI rendering logic without os.Exit
-func TestRenderCLI(t *testing.T) {
-	tests := []struct {
-		name    string
-		text    []string
-		cowName string
-		mood    string
-		action  string
-		columns int
-		wantErr bool
-	}{
-		{
-			name:    "basic_say",
-			text:    []string{"hello", "world"},
-			cowName: "default",
-			mood:    "",
-			action:  cow.ActionSay,
-			columns: 40,
-			wantErr: false,
-		},
-		{
-			name:    "think_with_mood",
-			text:    []string{"thinking"},
-			cowName: "dragon",
-			mood:    "dead",
-			action:  cow.ActionThink,
-			columns: 40,
-			wantErr: false,
-		},
-		{
-			name:    "multiline_text",
-			text:    []string{"line 1", "line 2", "line 3"},
-			cowName: "apt",
-			mood:    "greedy",
-			action:  cow.ActionSay,
-			columns: 40,
-			wantErr: false,
-		},
-		{
-			name:    "random_cow",
-			text:    []string{"test"},
-			cowName: cow.RandomCow(),
-			mood:    "",
-			action:  cow.ActionSay,
-			columns: 40,
-			wantErr: false,
-		},
+// devNull is a character device, so readStdin treats it as a terminal.
+func devNull(t *testing.T) *os.File {
+	t.Helper()
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// This simulates the core CLI rendering logic
-			output := cow.Render(tt.text, tt.cowName, tt.mood, tt.action, tt.columns)
-
-			if output == "" {
-				t.Error("Expected non-empty output")
-			}
-
-			// Verify output structure
-			if !strings.Contains(output, "\\") && !strings.Contains(output, "/") {
-				t.Error("Output should contain cow ASCII art")
-			}
-
-			// Verify text is present
-			for _, line := range tt.text {
-				if !strings.Contains(output, line) {
-					t.Errorf("Output should contain input text: %s", line)
-				}
-			}
-
-			// Verify action-specific characters
-			if tt.action == cow.ActionThink {
-				if !strings.Contains(output, "o") && !strings.Contains(output, "O") {
-					t.Error("Think output should contain thought bubbles (o/O)")
-				}
-			}
-		})
-	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
 }
 
-// TestCLIValidation tests input validation logic
-func TestCLIValidation(t *testing.T) {
+// fileWith returns a regular file, not a character device, so readStdin reads
+// it as piped input.
+func fileWith(t *testing.T, content []byte) *os.File {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stdin")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
+// closedFile is a file whose Stat fails.
+func closedFile(t *testing.T) *os.File {
+	t.Helper()
+	f := devNull(t)
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestRunCLI(t *testing.T) {
 	tests := []struct {
 		name      string
-		cowName   string
-		mood      string
-		shouldErr bool
-		errMsg    string
+		args      []string
+		stdin     func(*testing.T) *os.File
+		code      int
+		outExact  string
+		outHas    []string
+		outNot    []string
+		outEmpty  bool
+		errHas    []string
+		errPrefix string
 	}{
 		{
-			name:      "valid_cow_and_mood",
-			cowName:   "default",
-			mood:      "borg",
-			shouldErr: false,
+			name:   "args render",
+			args:   []string{"hello"},
+			outHas: []string{"hello"},
 		},
 		{
-			name:      "valid_cow_no_mood",
-			cowName:   "dragon",
-			mood:      "",
-			shouldErr: false,
+			name:   "think flag",
+			args:   []string{"-t", "hi"},
+			outHas: []string{"( hi )"},
 		},
 		{
-			name:      "invalid_cow",
-			cowName:   "nonexistent",
-			mood:      "",
-			shouldErr: true,
-			errMsg:    "cow",
+			name:     "cow flag",
+			args:     []string{"-c", "dragon", "hi"},
+			outExact: cow.Render([]string{"hi"}, "dragon", "", cow.ActionSay, 40),
 		},
 		{
-			name:      "invalid_mood",
-			cowName:   "default",
-			mood:      "invalid",
-			shouldErr: true,
-			errMsg:    "mood",
+			name:     "mood flag",
+			args:     []string{"-m", "borg", "hi"},
+			outExact: cow.Render([]string{"hi"}, "default", "borg", cow.ActionSay, 40),
+		},
+		{
+			name:     "column width",
+			args:     []string{"-w", "10", "the quick brown fox"},
+			outExact: cow.Render([]string{"the quick brown fox"}, "default", "", cow.ActionSay, 10),
+		},
+		{
+			name:     "version",
+			args:     []string{"-v"},
+			outExact: "gowsay devel\n",
+		},
+		{
+			name:   "list",
+			args:   []string{"-l"},
+			outHas: []string{"Available cows:", "\n\nAvailable moods:\n"},
+		},
+		{
+			name:     "unknown cow",
+			args:     []string{"-c", "nonexistent", "hi"},
+			code:     1,
+			outEmpty: true,
+			errHas:   []string{"Error: cow 'nonexistent' not found"},
+		},
+		{
+			name:     "unknown mood",
+			args:     []string{"-m", "nope", "hi"},
+			code:     1,
+			outEmpty: true,
+			errHas:   []string{"Error: mood 'nope' not found"},
+		},
+		{
+			name:     "no message on a terminal",
+			code:     1,
+			outEmpty: true,
+			errHas:   []string{"Usage:"},
+		},
+		{
+			name:     "empty piped stdin",
+			stdin:    func(t *testing.T) *os.File { return fileWith(t, nil) },
+			code:     1,
+			outEmpty: true,
+			errHas:   []string{"Usage:"},
+		},
+		{
+			name:   "piped message",
+			stdin:  func(t *testing.T) *os.File { return fileWith(t, []byte("hello\nworld\n")) },
+			outHas: []string{"hello", "world"},
+		},
+		{
+			name:   "args win over stdin",
+			args:   []string{"hi"},
+			stdin:  func(t *testing.T) *os.File { return fileWith(t, []byte("piped\n")) },
+			outHas: []string{"hi"},
+			outNot: []string{"piped"},
+		},
+		{
+			// Flag parsing stops at the first non-flag argument, so "-t" is
+			// message text here.
+			name:   "flag parsing stops at first argument",
+			args:   []string{"hi", "-t"},
+			outHas: []string{"hi", "-t"},
+		},
+		{
+			name:     "undefined flag",
+			args:     []string{"-z"},
+			code:     2,
+			outEmpty: true,
+			errHas:   []string{"flag provided but not defined: -z", "Usage:"},
+		},
+		{
+			name:     "help",
+			args:     []string{"-h"},
+			outEmpty: true,
+			errHas:   []string{"Usage:"},
+		},
+		{
+			name:      "oversized stdin line",
+			stdin:     func(t *testing.T) *os.File { return fileWith(t, []byte(strings.Repeat("a", 2<<20))) },
+			code:      1,
+			outEmpty:  true,
+			errPrefix: "Error reading stdin:",
+			errHas:    []string{"token too long"},
+		},
+		{
+			name:      "unreadable stdin",
+			stdin:     closedFile,
+			code:      1,
+			outEmpty:  true,
+			errPrefix: "Error reading stdin:",
+		},
+		{
+			name:   "random does not assert a name",
+			args:   []string{"-r", "hi"},
+			outHas: []string{"hi"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Simulate validation logic from runCLI
-			cowExists := cow.Exists(tt.cowName)
-			moodValid := tt.mood == "" || cow.MoodExists(tt.mood)
-
-			hasError := !cowExists || !moodValid
-
-			if hasError != tt.shouldErr {
-				t.Errorf("Expected error=%v, got error=%v", tt.shouldErr, hasError)
+			in := devNull(t)
+			if tt.stdin != nil {
+				in = tt.stdin(t)
 			}
+			var out, errOut bytes.Buffer
 
-			if tt.shouldErr {
-				if !cowExists && !strings.Contains(tt.errMsg, "cow") {
-					t.Error("Expected cow validation error")
+			code := runCLI(tt.args, in, &out, &errOut)
+
+			if code != tt.code {
+				t.Errorf("exit code = %d, want %d (stderr: %q)", code, tt.code, errOut.String())
+			}
+			stdout := out.String()
+			stderr := errOut.String()
+
+			if tt.outExact != "" && stdout != tt.outExact {
+				t.Errorf("stdout = %q, want %q", stdout, tt.outExact)
+			}
+			for _, want := range tt.outHas {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("stdout missing %q: %q", want, stdout)
 				}
-				if !moodValid && !strings.Contains(tt.errMsg, "mood") {
-					t.Error("Expected mood validation error")
+			}
+			for _, not := range tt.outNot {
+				if strings.Contains(stdout, not) {
+					t.Errorf("stdout contains %q: %q", not, stdout)
+				}
+			}
+			if tt.outEmpty && stdout != "" {
+				t.Errorf("stdout = %q, want empty", stdout)
+			}
+			if tt.errPrefix != "" && !strings.HasPrefix(stderr, tt.errPrefix) {
+				t.Errorf("stderr = %q, want prefix %q", stderr, tt.errPrefix)
+			}
+			for _, want := range tt.errHas {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr missing %q: %q", want, stderr)
 				}
 			}
 		})
 	}
 }
 
-// TestCLIListCows tests listing functionality
-func TestCLIListCows(t *testing.T) {
-	// Simulate the list functionality
-	cows := cow.List()
-	if len(cows) == 0 {
-		t.Error("Expected non-empty cow list")
+func TestRunCLIListIsSorted(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runCLI([]string{"-l"}, devNull(t), &out, &errOut); code != 0 {
+		t.Fatalf("exit code = %d, stderr: %q", code, errOut.String())
 	}
 
-	// Check for known cows
-	knownCows := []string{"default", "dragon", "apt"}
-	for _, known := range knownCows {
-		found := false
-		for _, c := range cows {
-			if c == known {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("Expected cow '%s' in list", known)
+	want := cow.List()
+	sort.Strings(want)
+	header := "Available cows:\n"
+	sep := "\n\nAvailable moods:\n"
+	listing := out.String()
+	if !strings.HasPrefix(listing, header) {
+		t.Fatalf("stdout does not start with %q: %q", header, listing)
+	}
+	rest := strings.TrimPrefix(listing, header)
+	i := strings.Index(rest, sep)
+	if i < 0 {
+		t.Fatalf("stdout has no moods section: %q", listing)
+	}
+
+	var got []string
+	for line := range strings.SplitSeq(rest[:i], "\n") {
+		if line != "" {
+			got = append(got, strings.TrimPrefix(line, "  "))
 		}
 	}
-}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("cow listing = %v, want sorted %v", got, want)
+	}
 
-// TestCLIListMoods tests mood listing functionality
-func TestCLIListMoods(t *testing.T) {
-	// Simulate the mood list functionality
 	moods := cow.ListMoods()
-	if len(moods) == 0 {
-		t.Error("Expected non-empty mood list")
-	}
-
-	// Check for known moods
-	knownMoods := []string{"borg", "dead", "wired"}
-	for _, known := range knownMoods {
-		found := false
-		for _, m := range moods {
-			if m == known {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("Expected mood '%s' in list", known)
+	sort.Strings(moods)
+	moodSection := rest[i+len(sep):]
+	for _, mood := range moods {
+		if !strings.Contains(moodSection, "  "+mood+"\n") {
+			t.Errorf("mood listing missing %q: %q", mood, moodSection)
 		}
 	}
 }
 
-// TestCLIRandomSelection tests random cow/mood selection
-func TestCLIRandomSelection(t *testing.T) {
-	// Test random cow
-	randomCow := cow.RandomCow()
-	if randomCow == "" {
-		t.Error("RandomCow should return non-empty string")
-	}
-	if !cow.Exists(randomCow) {
-		t.Errorf("RandomCow returned invalid cow: %s", randomCow)
-	}
-
-	// Test random mood
-	randomMood := cow.RandomMood()
-	if randomMood == "" {
-		t.Error("RandomMood should return non-empty string")
-	}
-	if !cow.MoodExists(randomMood) {
-		t.Errorf("RandomMood returned invalid mood: %s", randomMood)
-	}
-
-	// Test that multiple calls can produce different results
-	cows := make(map[string]bool)
-	for i := 0; i < 10; i++ {
-		cows[cow.RandomCow()] = true
-	}
-	// With 53 cows, 10 calls should give us some variety
-	if len(cows) == 1 {
-		t.Log("Warning: RandomCow may not be random (got same cow 10 times)")
-	}
-}
-
-// TestCLIColumnWidth tests text wrapping with different widths
-func TestCLIColumnWidth(t *testing.T) {
-	text := []string{"This is a message that should be wrapped"}
-
-	tests := []struct {
-		name    string
-		columns int
-	}{
-		{"narrow", 20},
-		{"default", 40},
-		{"wide", 80},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			output := cow.Render(text, "default", "", cow.ActionSay, tt.columns)
-			if output == "" {
-				t.Error("Expected non-empty output")
-			}
-
-			// Verify output contains some of the text (wrapping may split it)
-			if !strings.Contains(output, "message") {
-				t.Error("Output should contain input text")
-			}
-		})
-	}
-}
-
-// TestReadStdin tests stdin reading functionality
 func TestReadStdin(t *testing.T) {
-	// This tests readStdin indirectly by simulating its behavior
-	// Direct testing would require mocking os.Stdin which is complex
+	t.Run("terminal is not read", func(t *testing.T) {
+		lines, err := readStdin(devNull(t))
+		if err != nil {
+			t.Fatalf("readStdin(/dev/null) error = %v", err)
+		}
+		if lines != nil {
+			t.Errorf("readStdin(/dev/null) = %v, want nil", lines)
+		}
+	})
 
-	t.Run("empty_stdin", func(t *testing.T) {
-		// Simulate empty stdin scenario
-		var lines []string
+	t.Run("empty pipe", func(t *testing.T) {
+		lines, err := readStdin(fileWith(t, nil))
+		if err != nil {
+			t.Fatalf("readStdin(empty) error = %v", err)
+		}
 		if len(lines) != 0 {
-			t.Error("Empty stdin should return empty slice")
+			t.Errorf("readStdin(empty) = %v, want no lines", lines)
 		}
 	})
 
-	t.Run("with_data", func(t *testing.T) {
-		// Simulate stdin with data
-		input := "line1\nline2\nline3"
-		lines := strings.Split(input, "\n")
-		if len(lines) != 3 {
-			t.Errorf("Expected 3 lines, got %d", len(lines))
+	t.Run("lines without trailing empty", func(t *testing.T) {
+		lines, err := readStdin(fileWith(t, []byte("a\nb\n")))
+		if err != nil {
+			t.Fatalf("readStdin error = %v", err)
+		}
+		if want := []string{"a", "b"}; strings.Join(lines, ",") != strings.Join(want, ",") {
+			t.Errorf("readStdin = %v, want %v", lines, want)
 		}
 	})
-}
 
-// TestVersion tests version display logic
-func TestVersion(t *testing.T) {
-	// Verify version variable exists and has expected format
-	if version == "" {
-		t.Error("Version should be set")
-	}
+	t.Run("70 KiB line renders", func(t *testing.T) {
+		lines, err := readStdin(fileWith(t, []byte(strings.Repeat("a", 70<<10)+"\n")))
+		if err != nil {
+			t.Fatalf("readStdin(70 KiB) error = %v", err)
+		}
+		if len(lines) != 1 {
+			t.Fatalf("readStdin(70 KiB) returned %d lines, want 1", len(lines))
+		}
+		if len(lines[0]) != 70<<10 {
+			t.Errorf("readStdin(70 KiB) line = %d bytes, want %d", len(lines[0]), 70<<10)
+		}
+	})
 
-	// Version should be "devel" in tests, or semantic version in releases
-	if version != "devel" && !strings.Contains(version, ".") {
-		t.Logf("Version format: %s", version)
-	}
-}
+	t.Run("exactly 1 MiB line renders", func(t *testing.T) {
+		lines, err := readStdin(fileWith(t, []byte(strings.Repeat("a", stdinMaxLine)+"\n")))
+		if err != nil {
+			t.Fatalf("readStdin(1 MiB) error = %v", err)
+		}
+		if len(lines) != 1 {
+			t.Fatalf("readStdin(1 MiB) returned %d lines, want 1", len(lines))
+		}
+		if len(lines[0]) != stdinMaxLine {
+			t.Errorf("readStdin(1 MiB) line = %d bytes, want %d", len(lines[0]), stdinMaxLine)
+		}
+	})
 
-// TestFlagParsing tests CLI flag handling
-func TestFlagParsing(t *testing.T) {
-	// Save and restore original flag state
-	oldArgs := os.Args
-	defer func() { os.Args = oldArgs }()
+	t.Run("line over 1 MiB fails readably", func(t *testing.T) {
+		_, err := readStdin(fileWith(t, []byte(strings.Repeat("a", stdinMaxLine+1))))
+		if err == nil || !strings.Contains(err.Error(), "token too long") {
+			t.Errorf("readStdin(1 MiB + 1) error = %v, want token too long", err)
+		}
+	})
 
-	tests := []struct {
-		name    string
-		args    []string
-		checkFn func(*testing.T)
-	}{
-		{
-			name: "default_values",
-			args: []string{"gowsay", "test"},
-			checkFn: func(t *testing.T) {
-				// Flags should have default values
-				fs := flag.NewFlagSet("test", flag.ContinueOnError)
-				cowName := fs.String("c", "default", "Cow name")
-				mood := fs.String("m", "", "Mood")
-				think := fs.Bool("t", false, "Think")
-				list := fs.Bool("l", false, "List")
-				random := fs.Bool("r", false, "Random")
-				columns := fs.Int("w", 40, "Columns")
+	t.Run("closed file fails", func(t *testing.T) {
+		if _, err := readStdin(closedFile(t)); err == nil {
+			t.Error("readStdin(closed file) error = nil, want stat error")
+		}
+	})
 
-				_ = fs.Parse([]string{})
-
-				if *cowName != "default" {
-					t.Errorf("Default cow should be 'default', got '%s'", *cowName)
-				}
-				if *mood != "" {
-					t.Errorf("Default mood should be empty, got '%s'", *mood)
-				}
-				if *think {
-					t.Error("Default think should be false")
-				}
-				if *list {
-					t.Error("Default list should be false")
-				}
-				if *random {
-					t.Error("Default random should be false")
-				}
-				if *columns != 40 {
-					t.Errorf("Default columns should be 40, got %d", *columns)
-				}
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			os.Args = tt.args
-			tt.checkFn(t)
-		})
-	}
-}
-
-// Benchmark CLI rendering performance
-func BenchmarkCLIRender(b *testing.B) {
-	text := []string{"Hello", "World"}
-	for i := 0; i < b.N; i++ {
-		_ = cow.Render(text, "default", "", cow.ActionSay, 40)
-	}
-}
-
-func BenchmarkCLIRenderLongText(b *testing.B) {
-	var buf bytes.Buffer
-	for i := 0; i < 100; i++ {
-		buf.WriteString("This is a long line of text that will be wrapped. ")
-	}
-	text := []string{buf.String()}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_ = cow.Render(text, "default", "", cow.ActionSay, 40)
-	}
+	t.Run("line over the cap fails readably", func(t *testing.T) {
+		_, err := readStdin(fileWith(t, []byte(strings.Repeat("a", 2<<20))))
+		if err == nil || !strings.Contains(err.Error(), "token too long") {
+			t.Errorf("readStdin(2 MiB) error = %v, want token too long", err)
+		}
+	})
 }

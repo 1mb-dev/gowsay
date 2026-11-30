@@ -1,6 +1,7 @@
 package cow
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -601,6 +602,27 @@ func TestRenderTotalFunction(t *testing.T) {
 func BenchmarkRenderLargeToken(b *testing.B) {
 	text := []string{strings.Repeat("a", 64<<10)}
 	b.ReportAllocs()
+	for b.Loop() {
+		_ = Render(text, "default", "", ActionSay, 40)
+	}
+}
+
+// BenchmarkCLIRender and BenchmarkCLIRenderLongText are cited by name in
+// docs/TECHNICAL_BLOG.md; keep the names stable.
+func BenchmarkCLIRender(b *testing.B) {
+	text := []string{"Hello", "World"}
+	for b.Loop() {
+		_ = Render(text, "default", "", ActionSay, 40)
+	}
+}
+
+func BenchmarkCLIRenderLongText(b *testing.B) {
+	var buf bytes.Buffer
+	for range 100 {
+		buf.WriteString("This is a long line of text that will be wrapped. ")
+	}
+	text := []string{buf.String()}
+
 	for b.Loop() {
 		_ = Render(text, "default", "", ActionSay, 40)
 	}
