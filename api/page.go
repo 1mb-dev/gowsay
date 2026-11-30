@@ -67,3 +67,20 @@ func (m *Module) Page() http.HandlerFunc {
 		_, _ = w.Write(body)
 	}
 }
+
+// Asset serves one embedded site asset on the exact route that names it. The
+// name is a key into web's published set, so the request cannot reach a path
+// the build did not embed.
+func (m *Module) Asset(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data, contentType, ok := web.Asset(name)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+	}
+}

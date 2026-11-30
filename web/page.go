@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-//go:embed page.html static/page.css static/page.js
+//go:embed page.html static/*
 var pageFS embed.FS
 
 const (

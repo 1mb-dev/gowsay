@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"math"
 	"regexp"
 	"strconv"
@@ -271,4 +272,82 @@ func ratioOf(t *testing.T, th theme, fg, bg string) float64 {
 		t.Fatalf("cannot resolve %s or %s", fg, bg)
 	}
 	return contrast(a, b)
+}
+
+// TestAssetsEmbedded: every name in the published set resolves to bytes, and a
+// name outside it does not resolve at all.
+func TestAssetsEmbedded(t *testing.T) {
+	for _, name := range AssetNames() {
+		data, contentType, ok := Asset(name)
+		if !ok || len(data) == 0 || contentType == "" {
+			t.Errorf("asset %q does not resolve", name)
+		}
+	}
+	for _, name := range []string{"../page.html", "static/page.css", "nope.png", ""} {
+		if _, _, ok := Asset(name); ok {
+			t.Errorf("Asset(%q) resolved outside the published set", name)
+		}
+	}
+}
+
+// TestManifest: the manifest parses and every icon it names is a published
+// asset of the declared size.
+func TestManifest(t *testing.T) {
+	data, _, ok := Asset("site.webmanifest")
+	if !ok {
+		t.Fatal("no manifest")
+	}
+	var m struct {
+		Name       string `json:"name"`
+		ShortName  string `json:"short_name"`
+		StartURL   string `json:"start_url"`
+		ThemeColor string `json:"theme_color"`
+		Icons      []struct {
+			Src     string `json:"src"`
+			Sizes   string `json:"sizes"`
+			Type    string `json:"type"`
+			Purpose string `json:"purpose"`
+		} `json:"icons"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("manifest is not JSON: %v", err)
+	}
+	if m.Name == "" || m.ShortName == "" || m.StartURL != "/" || m.ThemeColor == "" {
+		t.Errorf("manifest is incomplete: %+v", m)
+	}
+	if len(m.Icons) == 0 {
+		t.Fatal("manifest lists no icons")
+	}
+	for _, icon := range m.Icons {
+		name := strings.TrimPrefix(icon.Src, "/")
+		if _, _, ok := Asset(name); !ok {
+			t.Errorf("manifest icon %q is not a published asset", icon.Src)
+		}
+		if icon.Type != "image/png" || icon.Sizes == "" {
+			t.Errorf("icon %q lacks a type or size", icon.Src)
+		}
+	}
+}
+
+// TestFaviconMonochrome: the page has no hue, so its icon cannot be the one
+// colored thing it ships.
+var hexColor = regexp.MustCompile(`#[0-9a-fA-F]{6}\b`)
+
+func TestFaviconMonochrome(t *testing.T) {
+	for _, name := range []string{"favicon.svg", "site.webmanifest"} {
+		data, _, ok := Asset(name)
+		if !ok {
+			t.Fatalf("no %s", name)
+		}
+		for _, h := range hexColor.FindAllString(string(data), -1) {
+			c, ok := parseHex(h)
+			if !ok {
+				t.Errorf("%s: %q is not a hex colour", name, h)
+				continue
+			}
+			if c.r != c.g || c.g != c.b {
+				t.Errorf("%s: %s is not neutral", name, h)
+			}
+		}
+	}
 }

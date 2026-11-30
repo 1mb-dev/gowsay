@@ -11,6 +11,7 @@ import (
 
 	"github.com/1mb-dev/gowsay/v2/api"
 	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v2/web"
 )
 
 // escapeArt is what html/template's text-node escaper does to a <pre>'s
@@ -224,15 +225,73 @@ func TestPageRejectsUnknownPaths(t *testing.T) {
 	}
 }
 
-// TestPageNoSubresources: one response carries the document, the stylesheet and
-// the client. A page that fetches its own assets is a second request on the
-// critical path and a second thing to cache-bust.
-func TestPageNoSubresources(t *testing.T) {
+// TestPageNoRenderBlockingAssets: one response carries the document, the
+// stylesheet and the client, so the first paint waits on nothing. Icons and the
+// manifest are browser-fetched after parse, not render-blocking.
+func TestPageNoRenderBlockingAssets(t *testing.T) {
 	srv := newPageServer(t)
 	body := fetchPage(t, srv, srv.URL+"/")
 	for _, want := range []string{`<link rel="stylesheet"`, `<script src=`, `<img src=`, "url("} {
 		if strings.Contains(body, want) {
-			t.Errorf("page references a sub-resource: %q", want)
+			t.Errorf("page references a render-blocking sub-resource: %q", want)
+		}
+	}
+}
+
+// TestPageAssets: every published asset answers on its own exact route with a
+// content type, and a name outside the set 404s.
+func TestPageAssets(t *testing.T) {
+	srv := newPageServer(t)
+	for _, name := range web.AssetNames() {
+		resp, err := srv.Client().Get(srv.URL + "/" + name)
+		if err != nil {
+			t.Fatalf("GET /%s: %v", name, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		_, contentType, _ := web.Asset(name)
+		if resp.StatusCode != 200 {
+			t.Errorf("GET /%s = %d, want 200", name, resp.StatusCode)
+		}
+		if got := resp.Header.Get("Content-Type"); got != contentType {
+			t.Errorf("GET /%s Content-Type = %q, want %q", name, got, contentType)
+		}
+		if len(body) == 0 {
+			t.Errorf("GET /%s served an empty body", name)
+		}
+		if resp.Header.Get("Cache-Control") == "" {
+			t.Errorf("GET /%s has no Cache-Control", name)
+		}
+	}
+
+	resp, err := srv.Client().Get(srv.URL + "/icon-999.png")
+	if err != nil {
+		t.Fatalf("GET /icon-999.png: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Errorf("GET /icon-999.png = %d, want 404", resp.StatusCode)
+	}
+}
+
+// TestPageLinksAssets: the document names the icon set, the manifest, both
+// theme colours and the share card.
+func TestPageLinksAssets(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/")
+	for _, want := range []string{
+		`<link rel="icon" href="/favicon.ico"`,
+		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
+		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
+		`<link rel="manifest" href="/site.webmanifest">`,
+		`<link rel="canonical" href="https://gowsay.1mb.dev/">`,
+		`<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`,
+		`<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">`,
+		`<meta property="og:image" content="https://gowsay.1mb.dev/og.png">`,
+		`<meta name="twitter:card" content="summary_large_image">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page is missing %q", want)
 		}
 	}
 }

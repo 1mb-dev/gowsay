@@ -17,6 +17,7 @@ import (
 
 	"github.com/1mb-dev/gowsay/v2/api"
 	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v2/web"
 )
 
 var version = "devel"
@@ -257,6 +258,13 @@ func routes(m *api.Module) *http.ServeMux {
 	// Web UI - server-rendered at the exact root. The {$} keeps unknown paths
 	// 404ing instead of returning the page, which a catch-all silently did.
 	mux.HandleFunc("GET /{$}", m.Page())
+
+	// Site assets - exact routes for the published set: icons, manifest, the
+	// Open Graph card, robots and sitemap. The browser fetches these lazily;
+	// everything the first paint needs is still in the page response.
+	for _, name := range web.AssetNames() {
+		mux.HandleFunc("GET /"+name, m.Asset(name))
+	}
 
 	return mux
 }
