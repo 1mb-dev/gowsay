@@ -154,6 +154,24 @@ func TestListMatchesCows(t *testing.T) {
 	}
 }
 
+func TestClampColumns(t *testing.T) {
+	tests := []struct {
+		in, want int
+	}{
+		{-5, defaultColumns},
+		{0, defaultColumns},
+		{1, 1},
+		{defaultColumns, defaultColumns},
+		{maxColumns, maxColumns},
+		{maxColumns + 1, maxColumns},
+	}
+	for _, tt := range tests {
+		if got := ClampColumns(tt.in); got != tt.want {
+			t.Errorf("ClampColumns(%d) = %d, want %d", tt.in, got, tt.want)
+		}
+	}
+}
+
 func TestRenderClampsColumns(t *testing.T) {
 	const text = "the quick brown fox jumps over the lazy dog and keeps running far away"
 	for _, columns := range []int{-5, 0} {

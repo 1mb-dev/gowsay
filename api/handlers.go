@@ -64,6 +64,13 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		// Fall back to query parameters or form data
+		if err := r.ParseForm(); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+		}
 		req.Text = r.FormValue("text")
 		req.Cow = r.FormValue("cow")
 		req.Mood = r.FormValue("mood")
@@ -82,7 +89,7 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 	if req.Action == "" {
 		req.Action = cow.ActionSay
 	}
-	if req.Columns == 0 {
+	if req.Columns <= 0 {
 		req.Columns = m.columns
 	}
 

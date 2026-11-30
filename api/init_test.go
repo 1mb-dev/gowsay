@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
@@ -132,6 +133,20 @@ func TestModule_Gowsay(t *testing.T) {
 			}
 			m.Gowsay(tt.args.w, tt.args.r)
 		})
+	}
+}
+
+func TestModule_GowsayRejectsOversizedBody(t *testing.T) {
+	m := &Module{token: "test", columns: 40}
+	body := "text=" + strings.Repeat("a", maxRequestBodyBytes)
+	req := httptest.NewRequest("POST", "/say", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+
+	m.Gowsay(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
 	}
 }
 

@@ -244,6 +244,21 @@ func TestAPIMoo_RejectsOversizedBody(t *testing.T) {
 	}
 }
 
+func TestAPIMoo_RejectsOversizedChunkedBody(t *testing.T) {
+	m := NewModule()
+	body := fmt.Sprintf(`{"text":"%s"}`, strings.Repeat("a", maxRequestBodyBytes))
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader(body))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
 func TestAPIMoo_ClampsColumns(t *testing.T) {
 	m := NewModule()
 	req := httptest.NewRequest("POST", "/api/moo",
