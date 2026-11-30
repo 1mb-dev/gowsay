@@ -18,7 +18,7 @@ When deploying gowsay:
 - Set `SLACK_SIGNING_SECRET` before exposing the server. `/say` verifies Slack's `X-Slack-Signature` over the raw body and rejects timestamps more than five minutes off.
 - Deploy behind HTTPS (reverse proxy recommended) and keep the proxy as the only reachable client; the compose file binds to loopback.
 - Consider rate limiting at the edge (request bodies are capped at 64 KiB).
-- Watch logs for rejected `/say` requests; each line carries a reason (`no-secret`, `bad-signature`, `expired-timestamp`).
+- Rejected `/say` requests log a reason (`no-secret`, `bad-signature`, `expired-timestamp`), capped per reason.
 
 ## Auth Scope
 
@@ -27,7 +27,7 @@ When deploying gowsay:
 
 ## Known Limitations
 
-- Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>` so a message cannot close the code fence. Live Slack rendering is verified during deployment.
+- Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>` so a message cannot close the code fence. Live Slack rendering is checked in the deployment round-trip.
 
 ## Dependencies
 
