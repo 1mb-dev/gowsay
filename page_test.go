@@ -284,6 +284,9 @@ func TestPageAssets(t *testing.T) {
 		if resp.Header.Get("Cache-Control") == "" {
 			t.Errorf("GET /%s has no Cache-Control", name)
 		}
+		if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("GET /%s has no nosniff", name)
+		}
 	}
 	for name := range servedTypes {
 		if _, _, ok := web.Asset(name); !ok {
@@ -311,7 +314,7 @@ func TestPageLinksAssets(t *testing.T) {
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
 		`<link rel="manifest" href="/site.webmanifest">`,
-		`<main data-columns="40" data-cap="8192">`,
+		`<main data-columns="40" data-cap="8192" data-default="moo.">`,
 		`8,192-byte cap reached. the rest of your message is not sent.`,
 		`<link rel="canonical" href="` + srv.URL + `/">`,
 		`<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`,
@@ -323,32 +326,6 @@ func TestPageLinksAssets(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %q", want)
-		}
-	}
-}
-
-// TestCrawlerFiles: robots and sitemap name the host they were served from, not
-// a fixed origin, so a self-hosted copy points at itself; a per-host body is not
-// shareable, so it must not be cached publicly.
-func TestCrawlerFiles(t *testing.T) {
-	srv := newPageServer(t)
-
-	robots := fetchPage(t, srv, srv.URL+"/robots.txt")
-	if !strings.Contains(robots, "Sitemap: "+srv.URL+"/sitemap.xml") {
-		t.Errorf("robots.txt does not name this host:\n%s", robots)
-	}
-	sitemap := fetchPage(t, srv, srv.URL+"/sitemap.xml")
-	if !strings.Contains(sitemap, "<loc>"+srv.URL+"/</loc>") {
-		t.Errorf("sitemap.xml does not name this host:\n%s", sitemap)
-	}
-	for _, path := range []string{"/robots.txt", "/sitemap.xml"} {
-		resp, err := srv.Client().Get(srv.URL + path)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
-		_ = resp.Body.Close()
-		if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
-			t.Errorf("per-host %s is cacheable: Cache-Control %q", path, cc)
 		}
 	}
 }
@@ -365,47 +342,99 @@ func TestPublicURLOverridesOrigin(t *testing.T) {
 	if !strings.Contains(body, `<link rel="canonical" href="https://say.example.com/">`) {
 		t.Error("canonical ignores GOWSAY_PUBLIC_URL")
 	}
-	robots := fetchPage(t, srv, srv.URL+"/robots.txt")
-	if !strings.Contains(robots, "Sitemap: https://say.example.com/sitemap.xml") {
-		t.Errorf("robots.txt ignores GOWSAY_PUBLIC_URL:\n%s", robots)
+}
+
+// TestInvalidPublicURLIsIgnored: a value that is not a bare absolute origin is
+// dropped, so the page falls back to the request rather than emitting a
+// relative or credential-bearing canonical.
+func TestInvalidPublicURLIsIgnored(t *testing.T) {
+	for _, value := range []string{
+		"gowsay.example.com",
+		"https://svc:hunter2@say.example.com",
+		"https://say.example.com/base",
+		"https://say.example.com?",
+		"ftp://say.example.com",
+	} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("GOWSAY_COLUMNS", "")
+			t.Setenv("GOWSAY_PUBLIC_URL", value)
+			srv := httptest.NewServer(routes(api.NewModule()))
+			t.Cleanup(srv.Close)
+
+			body := fetchPage(t, srv, srv.URL+"/")
+			if !strings.Contains(body, `<link rel="canonical" href="`+srv.URL+`/">`) {
+				t.Errorf("%q reached the page instead of being ignored", value)
+			}
+			if strings.Contains(body, "hunter2") {
+				t.Error("credentials from GOWSAY_PUBLIC_URL reached the page")
+			}
+		})
 	}
-	resp, err := srv.Client().Get(srv.URL + "/robots.txt")
+}
+
+// TestPageCacheAndNosniff: the document echoes the request's text and, when no
+// origin is configured, its host, so no shared cache may carry it across
+// hosts; the content type is pinned.
+func TestPageCacheAndNosniff(t *testing.T) {
+	srv := newPageServer(t)
+	resp, err := srv.Client().Get(srv.URL + "/")
 	if err != nil {
-		t.Fatalf("GET /robots.txt: %v", err)
+		t.Fatalf("GET /: %v", err)
 	}
 	_ = resp.Body.Close()
-	if cc := resp.Header.Get("Cache-Control"); cc != "public, max-age=86400" {
-		t.Errorf("a fixed origin's robots.txt is not cacheable: %q", cc)
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("page Cache-Control = %q, want no-store", cc)
+	}
+	if x := resp.Header.Get("X-Content-Type-Options"); x != "nosniff" {
+		t.Errorf("page X-Content-Type-Options = %q, want nosniff", x)
 	}
 }
 
-// TestInvalidPublicURLIsIgnored: a value that is not an absolute origin is
-// dropped, so the page falls back to the request rather than emitting a
-// relative canonical.
-func TestInvalidPublicURLIsIgnored(t *testing.T) {
-	t.Setenv("GOWSAY_COLUMNS", "")
-	t.Setenv("GOWSAY_PUBLIC_URL", "gowsay.example.com")
-	srv := httptest.NewServer(routes(api.NewModule()))
-	t.Cleanup(srv.Close)
-
-	body := fetchPage(t, srv, srv.URL+"/")
-	if !strings.Contains(body, `<link rel="canonical" href="`+srv.URL+`/">`) {
-		t.Error("a malformed GOWSAY_PUBLIC_URL reached the page")
-	}
-}
-
-// TestBadHostFallsBack: the Host header is request data; anything that is not a
+// TestBadHostFallsBack: the Host header is request data; a structurally invalid
 // host never reaches the canonical URL. The handler is called directly because
 // the HTTP stack rejects a malformed Host before it would reach here.
 func TestBadHostFallsBack(t *testing.T) {
 	t.Setenv("GOWSAY_PUBLIC_URL", "")
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Host = "not a host"
-	w := httptest.NewRecorder()
-	api.NewModule().Page()(w, req)
+	for _, tt := range []struct{ host, want string }{
+		{"not a host", "http://localhost/"},
+		{"a:b:c", "http://localhost/"},
+		{"[::1", "http://localhost/"},
+		{"127.0.0.1:9106", "http://127.0.0.1:9106/"},
+		{"[::1]:8080", "http://[::1]:8080/"},
+	} {
+		t.Run(tt.host, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Host = tt.host
+			w := httptest.NewRecorder()
+			api.NewModule().Page()(w, req)
 
-	if !strings.Contains(w.Body.String(), `<link rel="canonical" href="http://localhost/">`) {
-		t.Error("a malformed Host reached the canonical URL")
+			want := `<link rel="canonical" href="` + tt.want + `">`
+			if !strings.Contains(w.Body.String(), want) {
+				t.Errorf("Host %q did not produce %s", tt.host, want)
+			}
+		})
+	}
+}
+
+// TestPageEmitsCols: the sizing rule is the invariant the first paint and the
+// first keystroke share. The default page renders at 40 columns, and no art
+// line is wider than 44, so --cols is 44.
+func TestPageEmitsCols(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/")
+	if !strings.Contains(body, `style="--cols: 44"`) {
+		t.Error("the page does not emit --cols 44 for the default art")
+	}
+}
+
+// TestAssetHandlerFailsClosed: the route table only registers published names,
+// so this branch is reachable only by a direct handler call — which is exactly
+// how the guard is tested.
+func TestAssetHandlerFailsClosed(t *testing.T) {
+	w := httptest.NewRecorder()
+	api.NewModule().Asset("nope.png")(w, httptest.NewRequest(http.MethodGet, "/nope.png", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("Asset(nope.png) = %d, want 404", w.Code)
 	}
 }
 

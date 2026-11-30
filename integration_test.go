@@ -31,8 +31,11 @@ func signIntegrationRequest(t *testing.T, req *http.Request, body []byte) {
 
 // TestServerIntegration tests the full HTTP server with all endpoints
 func TestServerIntegration(t *testing.T) {
-	// NewModule reads the secret at construction; set it first.
+	// NewModule reads the secret at construction; set it first. The page tests
+	// own the page's env; a stray value here must not move an assertion.
 	t.Setenv("SLACK_SIGNING_SECRET", integrationSecret)
+	t.Setenv("GOWSAY_COLUMNS", "")
+	t.Setenv("GOWSAY_PUBLIC_URL", "")
 
 	module := api.NewModule()
 

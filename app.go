@@ -265,9 +265,6 @@ func routes(m *api.Module) *http.ServeMux {
 	for _, name := range web.AssetNames() {
 		mux.HandleFunc("GET /"+name, m.Asset(name))
 	}
-	// Crawler files name their host, so they are rendered per request.
-	mux.HandleFunc("GET /robots.txt", m.Robots())
-	mux.HandleFunc("GET /sitemap.xml", m.Sitemap())
 
 	return mux
 }

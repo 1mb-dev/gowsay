@@ -52,7 +52,9 @@ func NewModule() *Module {
 
 // publicURLFromEnv reads GOWSAY_PUBLIC_URL. Anything but an absolute http(s)
 // origin is ignored with a warning: a malformed value would silently produce
-// relative canonical and Open Graph URLs.
+// relative or credential-bearing canonical and Open Graph URLs. The origin is
+// rebuilt from the parsed scheme and host, so userinfo, a path, a query or a
+// fragment can never reach the page.
 func publicURLFromEnv() string {
 	raw := strings.TrimSuffix(strings.TrimSpace(os.Getenv(envPublicURL)), "/")
 	if raw == "" {
@@ -60,11 +62,12 @@ func publicURLFromEnv() string {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
-		u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		u.Host == "" || u.User != nil || u.Path != "" ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		slog.Warn("ignoring GOWSAY_PUBLIC_URL", "value", raw, "want", "an absolute http(s) origin")
 		return ""
 	}
-	return raw
+	return u.Scheme + "://" + u.Host
 }
 
 // SayStatus reports whether /say can authenticate requests, for /health.

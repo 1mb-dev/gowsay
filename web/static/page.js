@@ -20,9 +20,10 @@
   var seq = 0, timer = null, ctl = null, composing = false;
   var pick = null;
 
-  // The server renders the cap; 0 means the attribute is missing, in which
-  // case the client sends what it has and the server's own limits decide.
+  // The server renders the cap and the empty-state line; the client keeps no
+  // copy of either. A missing attribute is a template bug, not a default.
   var CAP = Number(main.dataset.cap) || 0;
+  var DEFAULT_TEXT = main.dataset.default;
   var encoder = new TextEncoder();
   var columns = Number(main.dataset.columns) || 40;
 
@@ -62,9 +63,13 @@
   function apply(text) {
     // cols = max(columns + 4, widest art line): the balloon never exceeds
     // columns + 4, so only a cow wider than the bubble moves this. The message
-    // length never does, and neither does the viewport.
+    // length never does, and neither does the viewport. Code points, not UTF-16
+    // units, so this matches the server's len([]rune(line)) for astral text.
     var widest = 0;
-    text.split("\n").forEach(function (line) { if (line.length > widest) widest = line.length; });
+    text.split("\n").forEach(function (line) {
+      var n = Array.from(line).length;
+      if (n > widest) widest = n;
+    });
     art.style.setProperty("--cols", Math.max(columns + 4, widest));
     art.textContent = text;
   }
@@ -74,7 +79,7 @@
     // every path that renders (typing, /think, a pick, a resize) goes through
     // here, so the truncation belongs here rather than in the input handler.
     var text = CAP ? truncateBytes(msg.value, CAP) : msg.value;
-    text = text.trim() ? text : "moo.";
+    text = text.trim() ? text : DEFAULT_TEXT;
     // The reading-order equivalent carries the message, not the art: the art's
     // characters are soup and stay out of the accessibility tree entirely.
     said.textContent = (state.action === "think" ? "a cow thinks: " : "a cow says: ") + text;

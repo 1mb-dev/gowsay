@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `/health` reports `"say"` as `enabled` or `disabled`.
-- A monochrome icon set, web manifest, theme-color metas and an Open Graph card, all embedded in the binary; `robots.txt` and `sitemap.xml` are rendered from the request's origin.
-- `GOWSAY_PUBLIC_URL` sets the absolute origin used by the canonical link, Open Graph tags and the crawler files; without it the request's own host and scheme are used.
+- A monochrome icon set, web manifest, theme-color metas and an Open Graph card, all embedded in the binary.
+- `GOWSAY_PUBLIC_URL` sets the absolute origin used by the canonical link and Open Graph tags; without it the request's own host and scheme are used.
 
 ### Changed
 - The web page is server-rendered at `/`: one response carries the document, stylesheet and client, unknown paths return 404, and the first paint already has a cow.

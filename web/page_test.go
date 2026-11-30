@@ -65,15 +65,82 @@ func TestNoWebfonts(t *testing.T) {
 	}
 }
 
-// TestCapIsServerRendered: the page's byte cap has one source, the server. A
-// literal in the client is the copy that drifts.
+// TestCapIsServerRendered: the page's byte cap and empty-state line have one
+// source, the server. A literal in the client is the copy that drifts.
 func TestCapIsServerRendered(t *testing.T) {
 	js := readFile(t, jsFile)
 	if !strings.Contains(js, "main.dataset.cap") {
 		t.Error("the client does not read the cap from the page")
 	}
-	if strings.Contains(js, "8192") {
-		t.Error("the client carries its own copy of the cap")
+	if !strings.Contains(js, "main.dataset.default") {
+		t.Error("the client does not read the empty state from the page")
+	}
+	if strings.Contains(js, "8192") || strings.Contains(js, `"moo."`) {
+		t.Error("the client carries a copy of a server constant")
+	}
+}
+
+// TestArtColumns: the sizing rule the first paint and the first keystroke share.
+// A drift here rescales the cow on the first keystroke and nothing else sees it.
+func TestArtColumns(t *testing.T) {
+	if got := artColumns(40, "short"); got != 44 {
+		t.Errorf("artColumns(40, short) = %d, want 44", got)
+	}
+	turtle := strings.Repeat("x", 76)
+	if got := artColumns(40, turtle); got != 76 {
+		t.Errorf("artColumns(40, 76-wide) = %d, want 76", got)
+	}
+	if got := artColumns(500, "short"); got != 504 {
+		t.Errorf("artColumns(500, short) = %d, want 504", got)
+	}
+}
+
+// TestAssetGeometry: the share card and touch icon are declared at fixed sizes;
+// a wrong-size file would otherwise ship green.
+func TestAssetGeometry(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		w, h int
+	}{
+		{"og.png", 1200, 630},
+		{"apple-touch-icon.png", 180, 180},
+		{"icon-192.png", 192, 192},
+		{"icon-512.png", 512, 512},
+	} {
+		data, _, ok := Asset(tt.name)
+		if !ok {
+			t.Fatalf("no %s", tt.name)
+		}
+		if w, h := pngSize(t, data); w != tt.w || h != tt.h {
+			t.Errorf("%s is %dx%d, want %dx%d", tt.name, w, h, tt.w, tt.h)
+		}
+	}
+
+	ico, _, ok := Asset("favicon.ico")
+	if !ok || len(ico) < 6 {
+		t.Fatal("no favicon.ico")
+	}
+	if n := int(binary.LittleEndian.Uint16(ico[4:6])); n != 2 {
+		t.Errorf("favicon.ico has %d images, want 2", n)
+	}
+	for i, want := range []byte{16, 32} {
+		off := 6 + 16*i
+		if off >= len(ico) || ico[off] != want || ico[off+1] != want {
+			t.Errorf("favicon.ico entry %d is not %dx%d", i, want, want)
+		}
+	}
+}
+
+// TestNoStorage: the page keeps no preference; the URL and the OS theme are the
+// only state.
+func TestNoStorage(t *testing.T) {
+	for _, name := range []string{jsFile, cssFile} {
+		src := readFile(t, name)
+		for _, want := range []string{"localStorage", "sessionStorage", "indexedDB", "document.cookie"} {
+			if strings.Contains(src, want) {
+				t.Errorf("%s uses %s", name, want)
+			}
+		}
 	}
 }
 

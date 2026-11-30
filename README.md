@@ -151,7 +151,7 @@ Configuration via environment variables:
 - `PORT` - Server port (default: `9000`)
 - `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` rejects requests without a valid `X-Slack-Signature` (unset: `/say` returns 401)
 - `GOWSAY_COLUMNS` - Text column width, 1-500 (default: `40`)
-- `GOWSAY_PUBLIC_URL` - Absolute origin for the canonical link, Open Graph tags and the crawler files; set it when a proxy terminates TLS (default: the request's host and the connection's scheme)
+- `GOWSAY_PUBLIC_URL` - Absolute origin for the canonical link and Open Graph tags; set it when a proxy terminates TLS (default: the request's host and the connection's scheme)
 
 See [SECURITY.md](SECURITY.md) for the auth scope.
 

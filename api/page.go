@@ -1,9 +1,8 @@
 package api
 
 import (
-	"fmt"
-	"html"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/1mb-dev/gowsay/v2/cow"
@@ -33,21 +32,16 @@ func (m *Module) origin(r *http.Request) string {
 	return scheme + "://" + host
 }
 
-// validHost accepts a DNS name, IPv4 address or bracketed IPv6, with an
-// optional port. Anything else is not a host and never reaches a URL.
+// validHost reports whether host is a structurally valid URL authority: a DNS
+// name, IPv4 address or bracketed IPv6, with an optional port. The stdlib parse
+// rejects what a character allowlist cannot see — invalid ports, unterminated
+// brackets.
 func validHost(host string) bool {
 	if host == "" || len(host) > 255 {
 		return false
 	}
-	for _, c := range host {
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
-			c == '.', c == '-', c == ':', c == '[', c == ']':
-		default:
-			return false
-		}
-	}
-	return true
+	u, err := url.Parse("http://" + host + "/")
+	return err == nil && u.Host == host && u.Path == "/" && u.User == nil
 }
 
 // Page serves the server-rendered document.
@@ -97,6 +91,7 @@ func (m *Module) Page() http.HandlerFunc {
 			Art:     cow.Render([]string{said}, cowName, mood, action, columns),
 			Origin:  m.origin(r),
 			Cap:     maxInputBytes,
+			Default: defaultText,
 		})
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -104,6 +99,10 @@ func (m *Module) Page() http.HandlerFunc {
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// The document echoes the request's text and, without a configured
+		// origin, its host: no shared cache may carry it across a host.
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 	}
@@ -121,39 +120,8 @@ func (m *Module) Asset(name string) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
-	}
-}
-
-// originCache is no-store while the body depends on the request's host, so a
-// shared cache cannot serve one host's crawler files under another.
-func (m *Module) originCache() string {
-	if m.publicURL != "" {
-		return "public, max-age=86400"
-	}
-	return "no-store"
-}
-
-// Robots is per-host, so it is rendered from the request's origin rather than
-// served as a fixed file.
-func (m *Module) Robots() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", m.originCache())
-		_, _ = fmt.Fprintf(w, "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", m.origin(r))
-	}
-}
-
-// Sitemap lists the one page under the same origin.
-func (m *Module) Sitemap() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		w.Header().Set("Cache-Control", m.originCache())
-		_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>%s/</loc></url>
-</urlset>
-`, html.EscapeString(m.origin(r)))
 	}
 }

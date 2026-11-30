@@ -63,7 +63,7 @@ HTTP server and handlers
 The page, embedded at compile time and rendered on the server
 - `page.go` - embeds the template and `static/*`, and renders the document
 - `page.html` - the template; the stylesheet and client are injected into it, so the document makes no render-blocking requests
-- `assets.go` - the published asset set (icons, manifest, share card, robots, sitemap) and its content types
+- `assets.go` - the published asset set (icons, manifest and share card) and its content types
 - `static/` - `page.css`, `page.js` and the published assets
 
 ## Request Flow
@@ -88,8 +88,8 @@ Browser → GET / (server-rendered page) →
   replace the art in place
 ```
 The page response carries the document, the stylesheet and the client. Icons,
-the manifest, the share card, `robots.txt` and `sitemap.xml` are separate
-embedded responses on exact routes.
+the manifest and the share card are separate embedded responses on exact
+routes.
 
 ## Data Flow
 
@@ -116,7 +116,7 @@ All config via environment variables:
 - `PORT` - HTTP server port (default: 9000)
 - `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` verifies `X-Slack-Signature` and returns 401 when unset
 - `GOWSAY_COLUMNS` - Text wrapping width, 1-500 (default: 40)
-- `GOWSAY_PUBLIC_URL` - Absolute http(s) origin for the canonical link, Open Graph tags, `robots.txt` and `sitemap.xml`; set it when a TLS-terminating proxy sits in front (default: the request's own host and the connection's scheme)
+- `GOWSAY_PUBLIC_URL` - Absolute http(s) origin for the canonical link and Open Graph tags; set it when a TLS-terminating proxy sits in front (default: the request's own host and the connection's scheme)
 
 ## Deployment
 
