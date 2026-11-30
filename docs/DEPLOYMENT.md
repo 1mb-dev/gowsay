@@ -1,29 +1,29 @@
 # Deploying gowsay to a VPS
 
-> Runbook for the reference deployment at `gowsay.1mb.dev`: a single binary on a Debian 13 droplet behind Caddy, alongside other services.
+> A single binary behind a reverse proxy, on a Linux host. The commands are the ones used for the reference deployment at `gowsay.1mb.dev`.
 
-## Additive by construction
+## Additive on a shared host
 
 The service adds, and edits nothing shared:
 
 - a system user `gowsay` and `/opt/gowsay.1mb.dev`;
 - `/etc/systemd/system/gowsay.service`;
-- `/etc/caddy/conf.d/gowsay.1mb.dev.caddy` (the Caddyfile already imports `conf.d/*`);
-- port `9000`, confined to loopback by the unit's `IPAddressAllow=localhost`; the firewall stays 22/80/443. If the host rejects the `IPAddress*` directives and they are dropped, the firewall must block 9000 instead.
+- one vhost file in Caddy's `conf.d/` (the Caddyfile imports that directory);
+- one application port, confined to loopback by the unit's `IPAddressAllow=localhost`. If the host rejects the `IPAddress*` directives and they are dropped, the firewall must block the port instead.
 
 The only shared operation is `systemctl reload caddy`, which is atomic and keeps the old configuration on a validation error. `caddy validate` before every reload.
 
 ## 0. Recon (read-only)
 
 ```sh
-ssh root@HOST 'ss -lntp; ufw status 2>/dev/null || true; systemctl list-units --type=service --state=running --no-legend; cat /etc/caddy/Caddyfile; ls /etc/caddy/conf.d; free -h; df -h /'
+ssh root@HOST 'ss -lntp; ufw status 2>/dev/null || nft list ruleset 2>/dev/null || iptables -S 2>/dev/null || true; systemctl list-units --type=service --state=running --no-legend; cat /etc/caddy/Caddyfile; ls /etc/caddy/conf.d; free -h; df -h /'
 ```
 
-Confirm `:9000` is free and absent from the firewall rules, the Caddyfile imports `conf.d/*`, and the host has headroom for another ~20 MiB.
+Confirm `:9000` is free and blocked from outside by the firewall's own tooling (`ufw status`, or the nft/iptables fallback), the Caddyfile imports `conf.d/*`, and the host has headroom for another ~20 MiB.
 
 ## 1. DNS
 
-An A record for the hostname pointing at the droplet. Confirm it resolves before touching Caddy:
+An A record for the hostname pointing at the host. Confirm it resolves before touching Caddy:
 
 ```sh
 dig +short gowsay.1mb.dev
@@ -54,7 +54,7 @@ The environment file (mode 600, owned `gowsay:gowsay`):
 ssh root@HOST 'umask 077 && printf "PORT=9000\nGOWSAY_COLUMNS=40\nGOWSAY_PUBLIC_URL=https://gowsay.1mb.dev\nGOMEMLIMIT=96MiB\nSLACK_SIGNING_SECRET=\n" | install -o gowsay -g gowsay -m 600 /dev/stdin /opt/gowsay.1mb.dev/env'
 ```
 
-`GOWSAY_PUBLIC_URL` is required: Caddy terminates TLS, so the process sees plain HTTP and would otherwise advertise `http://`. `GOMEMLIMIT` keeps the Go heap below the unit's `MemoryMax` instead of letting it ride into the throttle band.
+`GOWSAY_PUBLIC_URL` is required: the proxy terminates TLS, so the process sees plain HTTP and would otherwise advertise `http://`. `GOMEMLIMIT` keeps the Go heap below the unit's `MemoryMax` instead of letting it ride into the throttle band.
 
 The unit:
 
@@ -109,11 +109,14 @@ curl -s --limit-rate 2k -X POST -H 'Content-Type: application/json' \
 systemctl stop gowsay
 
 # containment: 16 parallel 60 KiB renders at columns=4; gowsay survives the
-# burst and both sibling probes stay 200.
+# burst. Probe each other service on the host before and after, with its own
+# health URL.
+curl -s -o /dev/null -w 'service: %{http_code}\n' https://SERVICE-HOST/health
 seq 16 | xargs -P16 -I{} curl -s -o /dev/null -X POST \
   -H 'Content-Type: application/json' \
   -d "{\"text\":\"$(head -c 60000 /dev/zero | tr '\0' a)\",\"columns\":4}" \
   http://127.0.0.1:9000/api/moo
+curl -s -o /dev/null -w 'service: %{http_code}\n' https://SERVICE-HOST/health
 
 # rollback (vhost half): move the site file aside, validate, reload, confirm
 # the hostname refuses TLS, restore, reload. The service stays up.

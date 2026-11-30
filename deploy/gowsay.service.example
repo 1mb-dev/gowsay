@@ -4,6 +4,7 @@
 #   useradd --system --user-group --home-dir /opt/gowsay.1mb.dev --shell /usr/sbin/nologin gowsay
 #   install -d -o gowsay -g gowsay -m 0755 /opt/gowsay.1mb.dev
 #   install -o root -g root -m 0755 gowsay /opt/gowsay.1mb.dev/gowsay
+#   (write /opt/gowsay.1mb.dev/env; docs/DEPLOYMENT.md has the procedure)
 #   sudo cp deploy/gowsay.service.example /etc/systemd/system/gowsay.service
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now gowsay
@@ -33,7 +34,7 @@ TimeoutStopSec=30
 
 # The renderer's cost grows with the message, and GOMEMLIMIT (in env) keeps
 # the Go heap below its soft target. MemoryMax is the hard backstop: an
-# overrun restarts this unit instead of reaching the sibling services.
+# overrun restarts this unit instead of reaching the other services on the host.
 MemoryMax=128M
 
 # The binary binds every interface; this confines every socket to loopback
