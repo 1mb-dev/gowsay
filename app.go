@@ -253,8 +253,9 @@ func routes(m *api.Module) *http.ServeMux {
 	mux.HandleFunc("/api/moods", api.CORS(m.APIMoods))
 	mux.HandleFunc("/health", api.CORS(api.Health(version, m.SayStatus())))
 
-	// Web UI - serve at root
-	mux.Handle("/", api.ServeWeb())
+	// Web UI - server-rendered at the exact root. The {$} keeps unknown paths
+	// 404ing instead of returning the page, which a catch-all silently did.
+	mux.HandleFunc("GET /{$}", m.Page(version))
 
 	return mux
 }
