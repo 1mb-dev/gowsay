@@ -16,7 +16,7 @@ Implementation of cowsay in Go
 ## Install
 
 ```bash
-go install github.com/1mb-dev/gowsay/v2@latest
+go install github.com/1mb-dev/gowsay/v3@latest
 ```
 
 Or with Homebrew:

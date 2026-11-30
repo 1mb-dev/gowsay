@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v3/cow"
 )
 
 // GetBanner returns the startup banner with usage information

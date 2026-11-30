@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/1mb-dev/gowsay/v2/cow"
+	"github.com/1mb-dev/gowsay/v3/cow"
 )
 
 // MooRequest represents a request to generate cowsay

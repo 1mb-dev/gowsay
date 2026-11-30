@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/1mb-dev/gowsay/v2/api"
-	"github.com/1mb-dev/gowsay/v2/cow"
-	"github.com/1mb-dev/gowsay/v2/web"
+	"github.com/1mb-dev/gowsay/v3/api"
+	"github.com/1mb-dev/gowsay/v3/cow"
+	"github.com/1mb-dev/gowsay/v3/web"
 )
 
 var version = "devel"

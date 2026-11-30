@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GOWSAY_PUBLIC_URL` sets the absolute origin used by the canonical link and Open Graph tags; without it the request's own host and scheme are used.
 
 ### Changed
+- Module path is now `github.com/1mb-dev/gowsay/v3`; importers must update import paths.
 - The Docker Compose file publishes the port on loopback (`127.0.0.1:9000`).
 - The web page is server-rendered at `/`: one response carries the document, stylesheet and client, unknown paths return 404, and the first paint already has a cow.
 - `api.ServeWeb` and `web.Files` are removed, breaking external importers.
