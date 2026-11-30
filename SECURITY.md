@@ -15,10 +15,15 @@ I'll respond and address issues as quickly as I can.
 
 When deploying gowsay:
 
-- Set `GOWSAY_TOKEN` in production environments
+- Set `ENV=production` and `GOWSAY_TOKEN` before exposing the server
 - Deploy behind HTTPS (reverse proxy recommended)
-- Consider rate limiting at the edge (application has basic input limits)
+- Consider rate limiting at the edge (request bodies are capped at 64 KiB)
 - Monitor logs for unusual patterns
+
+## Known Limitations
+
+- `/say` authentication is enforced only when `ENV=production`, and the literal token `gowsay` is accepted as a compatibility fallback even when `GOWSAY_TOKEN` is set.
+- User text is interpolated into Markdown code fences in Slack responses. Treat the endpoint as trusted-input only.
 
 ## Dependencies
 

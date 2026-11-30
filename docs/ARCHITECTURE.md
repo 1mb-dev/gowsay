@@ -6,7 +6,7 @@ gowsay is a single Go binary with three interfaces (CLI, Web UI, API) sharing a 
 
 ```
 ┌─────────────┐
-│   main.go   │  Entry point - routes to CLI or server
+│   app.go    │  Entry point - routes to CLI or server
 └──────┬──────┘
        │
    ┌───┴────┐
@@ -37,15 +37,15 @@ gowsay is a single Go binary with three interfaces (CLI, Web UI, API) sharing a 
 
 ## Package Responsibilities
 
-### `main.go`
+### `app.go`
 - Parses command-line flags
 - Routes to CLI mode or server mode
 - Version injection point
 
 ### `cow/`
-Core rendering logic - **no external dependencies**
+Core rendering logic - no HTTP dependencies
 - `render.go` - Main `Render()` function, balloon building, text wrapping
-- `cows.go` - 52 cow templates as embedded strings
+- `cows.go` - 49 cow templates as embedded strings
 - `moods.go` - 8 facial expression configurations
 - `messages.go` - Random moo messages
 
@@ -55,7 +55,6 @@ HTTP server and handlers
 - `handlers.go` - REST API endpoints (moo, cows, moods, health)
 - `middleware.go` - CORS handling
 - `types.go` - Request/response structs
-- `common.go` - Shared utilities
 - `help.go` - Banner and usage text generation
 
 ### `web/`
@@ -108,8 +107,9 @@ Browser → ServeWeb() → static HTML/CSS/JS →
 
 All config via environment variables:
 - `PORT` - HTTP server port (default: 9000)
-- `GOWSAY_TOKEN` - Auth token for /say endpoint (default: "devel")
-- `GOWSAY_COLUMNS` - Text wrapping width (default: 40)
+- `ENV` - Set to `production` to enforce token auth on /say
+- `GOWSAY_TOKEN` - Auth token for /say (default: "devel")
+- `GOWSAY_COLUMNS` - Text wrapping width, 1-500 (default: 40)
 
 ## Deployment
 
@@ -119,7 +119,7 @@ All config via environment variables:
 - Works on Linux, macOS, Windows
 
 ### Docker
-- Multi-stage build (Go 1.23 → scratch)
+- Multi-stage build (Go 1.24 → scratch)
 - Final image ~11MB
 - Default: runs server on port 9000
 - Override: `docker run gowsay --help` for CLI mode
@@ -130,7 +130,7 @@ All config via environment variables:
 - **Handler tests**: HTTP endpoint behavior in `api/`
 - **Integration tests**: Full server lifecycle
 - **Edge cases**: Unicode, large inputs, concurrent requests
-- Coverage: 89.7% API, 97.6% cow rendering
+- Coverage: 91% API, 97% cow rendering
 
 ## Design Decisions
 
@@ -146,7 +146,7 @@ Fast lookup, easy to extend, no file I/O at runtime.
 ### Why Separate Packages?
 - `cow/` is reusable, has no HTTP knowledge
 - `api/` depends on `cow/`, not vice versa
-- `main.go` orchestrates, doesn't contain logic
+- `app.go` orchestrates, doesn't contain logic
 
 ## Adding Features
 
@@ -154,7 +154,7 @@ Fast lookup, easy to extend, no file I/O at runtime.
 Add to `cow/cows.go` - update `cowNames` slice and `cows` map.
 
 ### New Endpoint
-Add handler to `api/handlers.go`, register route in `main.go`.
+Add handler to `api/handlers.go`, register route in `app.go`.
 
 ### New Mood
 Add to `cow/moods.go` - update `moods` map and `moodNames` slice.

@@ -6,10 +6,22 @@ Implementation of cowsay in Go
 - Command-line tool (like original cowsay)
 - HTTP API server for Slack integration
 - Web UI with embedded assets
-- 51 different cows
+- 49 different cows
 - 8 moods (borg, dead, greedy, paranoid, stoned, tired, wired, young)
 
 **Status:** gowsay 2.0 - CLI tool, Web UI, JSON API
+
+## Install
+
+```bash
+go install github.com/1mb-dev/gowsay/v2@latest
+```
+
+Or with Homebrew:
+
+```bash
+brew install 1mb-dev/tap/gowsay
+```
 
 ## Usage
 
@@ -34,8 +46,14 @@ gowsay -c tux -m dead "System crashed"
 # From pipe
 echo "Hello from pipe" | gowsay
 
+# Set wrap width (1-500, default 40)
+gowsay -w 60 "Hello"
+
 # List available cows and moods
 gowsay -l
+
+# Show version
+gowsay -v
 
 # Help
 gowsay --help
@@ -53,7 +71,7 @@ PORT=8080 ./bin/gowsay serve
 
 **Features:**
 - Modern, polished UI with dark mode
-- Choose from 51 different cows
+- Choose from 49 different cows
 - Apply moods (borg, dead, greedy, etc.)
 - Random button for surprise cows
 - Copy output to clipboard
@@ -87,18 +105,22 @@ curl http://localhost:9000/health
 - `cow` - Cow name (default: "default", or "random")
 - `mood` - Mood name (optional, or "random")
 - `action` - "say" or "think" (default: "say")
-- `columns` - Text width for wrapping (default: 40)
+- `columns` - Text width for wrapping (1-500, default: 40)
+
+`/api/cows` returns `{"cows":[...]}` and `/api/moods` returns `{"moods":[...]}`. The `output` field is wrapped in Markdown code fences for Slack.
+
+Request bodies are limited to 64 KiB.
 
 **Error Responses:**
 ```json
-{"error": "text is required"}
+{"error": "text parameter is required"}
 {"error": "cow 'invalid' not found"}
 {"error": "mood 'invalid' not found"}
 ```
 
 ### Slack Command
 
-Deployed at https://gowsay.1mb-dev.com/say
+Run the server and point a Slack slash command at `POST /say`:
 
 ```
 /moo [think|surprise] [cow] [mood] message
@@ -124,8 +146,11 @@ Deployed at https://gowsay.1mb-dev.com/say
 Configuration via environment variables:
 
 - `PORT` - Server port (default: `9000`)
-- `GOWSAY_TOKEN` - Authentication token (default: `devel`, allows any request - set in production)
-- `GOWSAY_COLUMNS` - Text column width (default: `40`)
+- `ENV` - Set to `production` to enforce the token on `/say` (default: unset, no auth)
+- `GOWSAY_TOKEN` - Token checked when `ENV=production` (default: `devel`)
+- `GOWSAY_COLUMNS` - Text column width, 1-500 (default: `40`)
+
+See [SECURITY.md](SECURITY.md) for the current auth limitations.
 
 ## Development
 
@@ -182,7 +207,7 @@ docker compose up
 ```
 
 Docker image details:
-- Multi-stage build using Go 1.23
+- Multi-stage build using Go 1.24
 - Final image uses scratch base (~11MB including embedded web assets)
 - Default command runs server mode
 - Can override for CLI: `docker run gowsay --help`
@@ -191,7 +216,7 @@ Docker image details:
 
 Example request:
 ```bash
-curl -X POST 'https://gowsay.1mb-dev.com/say' \
+curl -X POST 'http://localhost:9000/say' \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'token=xxx' \
   --data-urlencode 'text=Hello World'
