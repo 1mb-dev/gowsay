@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"html/template"
 	"io"
 	"net/http/httptest"
@@ -238,29 +239,53 @@ func TestPageNoRenderBlockingAssets(t *testing.T) {
 	}
 }
 
-// TestPageAssets: every published asset answers on its own exact route with a
-// content type, and a name outside the set 404s.
+// servedTypes is the literal content type of every published asset. It is
+// restated here rather than read from web, so a route wired to the wrong file
+// or a changed MIME mapping cannot pass by agreeing with itself.
+var servedTypes = map[string]string{
+	"favicon.svg":           "image/svg+xml",
+	"favicon.ico":           "image/vnd.microsoft.icon",
+	"apple-touch-icon.png":  "image/png",
+	"icon-192.png":          "image/png",
+	"icon-512.png":          "image/png",
+	"icon-maskable-512.png": "image/png",
+	"site.webmanifest":      "application/manifest+json",
+	"og.png":                "image/png",
+}
+
+// TestPageAssets: every published asset answers on its own exact route with its
+// bytes and content type, and a name outside the set 404s.
 func TestPageAssets(t *testing.T) {
 	srv := newPageServer(t)
 	for _, name := range web.AssetNames() {
+		wantType, ok := servedTypes[name]
+		if !ok {
+			t.Errorf("asset %q has no literal contract in this test", name)
+			continue
+		}
 		resp, err := srv.Client().Get(srv.URL + "/" + name)
 		if err != nil {
 			t.Fatalf("GET /%s: %v", name, err)
 		}
 		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		_, contentType, _ := web.Asset(name)
+		wantBody, _, _ := web.Asset(name)
 		if resp.StatusCode != 200 {
 			t.Errorf("GET /%s = %d, want 200", name, resp.StatusCode)
 		}
-		if got := resp.Header.Get("Content-Type"); got != contentType {
-			t.Errorf("GET /%s Content-Type = %q, want %q", name, got, contentType)
+		if got := resp.Header.Get("Content-Type"); got != wantType {
+			t.Errorf("GET /%s Content-Type = %q, want %q", name, got, wantType)
 		}
-		if len(body) == 0 {
-			t.Errorf("GET /%s served an empty body", name)
+		if !bytes.Equal(body, wantBody) {
+			t.Errorf("GET /%s served the wrong file's bytes", name)
 		}
 		if resp.Header.Get("Cache-Control") == "" {
 			t.Errorf("GET /%s has no Cache-Control", name)
+		}
+	}
+	for name := range servedTypes {
+		if _, _, ok := web.Asset(name); !ok {
+			t.Errorf("%q is in the test contract but not in the published set", name)
 		}
 	}
 

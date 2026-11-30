@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"math"
 	"regexp"
@@ -328,13 +329,28 @@ func TestManifest(t *testing.T) {
 	}
 	for _, icon := range m.Icons {
 		name := strings.TrimPrefix(icon.Src, "/")
-		if _, _, ok := Asset(name); !ok {
+		img, _, ok := Asset(name)
+		if !ok {
 			t.Errorf("manifest icon %q is not a published asset", icon.Src)
+			continue
 		}
-		if icon.Type != "image/png" || icon.Sizes == "" {
-			t.Errorf("icon %q lacks a type or size", icon.Src)
+		w, h := pngSize(t, img)
+		if want := strconv.Itoa(w) + "x" + strconv.Itoa(h); icon.Sizes != want {
+			t.Errorf("icon %q declares %s but is %s", icon.Src, icon.Sizes, want)
+		}
+		if icon.Type != "image/png" {
+			t.Errorf("icon %q has type %q", icon.Src, icon.Type)
 		}
 	}
+}
+
+// pngSize reads a PNG's IHDR width and height.
+func pngSize(t *testing.T, data []byte) (int, int) {
+	t.Helper()
+	if len(data) < 24 || string(data[1:4]) != "PNG" || string(data[12:16]) != "IHDR" {
+		t.Fatal("not a PNG")
+	}
+	return int(binary.BigEndian.Uint32(data[16:20])), int(binary.BigEndian.Uint32(data[20:24]))
 }
 
 // TestFaviconMonochrome: the page has no hue, so its icon cannot be the one
