@@ -64,6 +64,14 @@ func TestNoWebfonts(t *testing.T) {
 	}
 }
 
+// TestCapIsServerRendered: the page's byte cap has one source, the server. A
+// second literal in the client is the copy that drifts.
+func TestCapIsServerRendered(t *testing.T) {
+	if js := readFile(t, jsFile); !strings.Contains(js, "main.dataset.cap") {
+		t.Error("the client keeps its own copy of the input cap")
+	}
+}
+
 // focusable is every element on the page that can take focus. Each needs a
 // :focus-visible rule; a suppression without one is the defect.
 var focusable = []string{"button", "textarea", "input", "summary", "a"}

@@ -284,6 +284,8 @@ func TestPageLinksAssets(t *testing.T) {
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
 		`<link rel="manifest" href="/site.webmanifest">`,
+		`<main data-columns="40" data-cap="8192">`,
+		`8,192-byte cap reached. the rest of your message is not sent.`,
 		`<link rel="canonical" href="` + srv.URL + `/">`,
 		`<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`,
 		`<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">`,

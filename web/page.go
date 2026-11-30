@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"html/template"
+	"strconv"
 	"strings"
 )
 
@@ -17,7 +18,23 @@ const (
 
 // Parsed once at start-up. A parse error is a build error: the template is
 // embedded, so it cannot change under a running binary.
-var pageTmpl = template.Must(template.New("page.html").ParseFS(pageFS, "page.html"))
+var pageTmpl = template.Must(template.New("page.html").
+	Funcs(template.FuncMap{"commas": commas}).
+	ParseFS(pageFS, "page.html"))
+
+// commas groups an integer with thousands separators, so the cap notice reads
+// 8,192 rather than 8192.
+func commas(n int) string {
+	s := strconv.Itoa(n)
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
+}
 
 // PageData is everything the page renders on the server.
 //
@@ -33,6 +50,7 @@ type PageData struct {
 	Action  string
 	Art     string
 	Origin  string // absolute origin, no trailing slash, for canonical and og:*
+	Cap     int    // the input cap, so the client does not keep a copy
 
 	// Filled by Page.
 	Cols int

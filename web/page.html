@@ -23,7 +23,7 @@
 <style>{{.CSS}}</style>
 </head>
 <body>
-<main data-columns="{{.Columns}}">
+<main data-columns="{{.Columns}}" data-cap="{{.Cap}}">
   <p class="wordmark">gowsay</p>
   <div class="well">
     <pre class="art" id="art" aria-hidden="true" style="--cols: {{.Cols}}">{{.Art}}</pre>
@@ -33,7 +33,7 @@
       <span class="prompt" aria-hidden="true">&gt;</span>
       <textarea id="msg" rows="1" aria-label="message" spellcheck="false" autocomplete="off">{{.Text}}</textarea>
     </p>
-    <p class="capnote" id="capnote" role="alert" hidden>8,192-byte cap reached. the rest of your message is not sent.</p>
+    <p class="capnote" id="capnote" role="alert" hidden>{{commas .Cap}}-byte cap reached. the rest of your message is not sent.</p>
 
     <div class="controls" id="controls">
       <button class="trigger" id="cowTrigger" type="button"

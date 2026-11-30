@@ -20,7 +20,7 @@
   var seq = 0, timer = null, ctl = null, composing = false;
   var pick = null;
 
-  var CAP = 8192;
+  var CAP = Number(main.dataset.cap) || 8192;
   var encoder = new TextEncoder();
   var columns = Number(main.dataset.columns) || 40;
 

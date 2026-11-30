@@ -73,6 +73,7 @@ func (m *Module) Page() http.HandlerFunc {
 			Action:  action,
 			Art:     cow.Render([]string{said}, cowName, mood, action, columns),
 			Origin:  m.origin(r),
+			Cap:     maxInputBytes,
 		})
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
