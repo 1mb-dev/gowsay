@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `/health` reports `"say"` as `enabled` or `disabled`.
+
+### Changed
+- `/say` authenticates with Slack's signing secret (`SLACK_SIGNING_SECRET`) and verifies `X-Slack-Signature` over the raw body with a five-minute timestamp window. `ENV`, `GOWSAY_TOKEN`, and the literal `gowsay` token are removed.
+- **Action required:** set `SLACK_SIGNING_SECRET` before upgrading; `/say` returns 401 without it.
+- `/say` accepts `POST` only.
+
+### Fixed
+- Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>`, so a message cannot close the code fence.
+
 ## [2.0.3] - 2026-11-30
 
 ### Added

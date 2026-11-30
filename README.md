@@ -126,6 +126,8 @@ Run the server and point a Slack slash command at `POST /say`:
 /moo [think|surprise] [cow] [mood] message
 ```
 
+`/say` verifies Slack's request signature. Set `SLACK_SIGNING_SECRET` to the app's signing secret (Basic Information > App Credentials); without it `/say` returns 401 and the rest of the server runs normally.
+
 ### Cows
 ```
 `apt`, `beavis.zen`, `bong`, `bud-frogs`, `bunny`, `calvin`, `cheese`, `cock`, `cower`,
@@ -146,11 +148,10 @@ Run the server and point a Slack slash command at `POST /say`:
 Configuration via environment variables:
 
 - `PORT` - Server port (default: `9000`)
-- `ENV` - Set to `production` to enforce the token on `/say` (default: unset, no auth)
-- `GOWSAY_TOKEN` - Token checked when `ENV=production` (default: `devel`)
+- `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` rejects requests without a valid `X-Slack-Signature` (unset: `/say` returns 401)
 - `GOWSAY_COLUMNS` - Text column width, 1-500 (default: `40`)
 
-See [SECURITY.md](SECURITY.md) for the current auth limitations.
+See [SECURITY.md](SECURITY.md) for the auth scope.
 
 ## Development
 
@@ -199,8 +200,8 @@ Build and run with Docker:
 # Build image
 docker build -t gowsay .
 
-# Run container
-docker run -p 9000:9000 gowsay
+# Run container (loopback only; put a proxy in front for public traffic)
+docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET="$SLACK_SIGNING_SECRET" gowsay
 
 # Or use docker compose
 docker compose up
@@ -214,12 +215,12 @@ Docker image details:
 
 ### Slack Integration
 
-Example request:
+Slack requests are authenticated by their signature; there is no token to send. To call the renderer from a script, use the JSON API:
+
 ```bash
-curl -X POST 'http://localhost:9000/say' \
-  -H 'Content-Type: application/x-www-form-urlencoded' \
-  --data-urlencode 'token=xxx' \
-  --data-urlencode 'text=Hello World'
+curl -X POST 'http://localhost:9000/api/moo' \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Hello World"}'
 ```
 
 ## Documentation

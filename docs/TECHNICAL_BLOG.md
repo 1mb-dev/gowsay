@@ -281,7 +281,7 @@ The tradeoff is that UI updates require recompiling, but for a small project, th
 
 ### 3. Environment Variables for Configuration
 
-**Decision**: No config files, only env vars (`PORT`, `GOWSAY_TOKEN`, `GOWSAY_COLUMNS`).
+**Decision**: No config files, only env vars (`PORT`, `SLACK_SIGNING_SECRET`, `GOWSAY_COLUMNS`).
 
 **Rationale**:
 - 12-factor app methodology
@@ -451,11 +451,11 @@ spec:
         image: gowsay:latest
         args: ["serve"]
         env:
-        - name: GOWSAY_TOKEN
+        - name: SLACK_SIGNING_SECRET
           valueFrom:
             secretKeyRef:
               name: gowsay-secret
-              key: token
+              key: signing-secret
         ports:
         - containerPort: 9000
 ```
