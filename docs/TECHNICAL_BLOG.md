@@ -359,16 +359,15 @@ fetch('/api/moo', {
 
 ## Performance Characteristics
 
-Benchmarks on an M1 MacBook Pro:
+Benchmarks on an Intel i5-8257U (macOS):
 
 ```
-BenchmarkCLIRender-8              50000    20853 ns/op    3456 B/op    45 allocs/op
-BenchmarkCLIRenderLongText-8       2000   503721 ns/op  124032 B/op   150 allocs/op
-BenchmarkAPIMoo_Concurrent-8      10000   101234 ns/op   15360 B/op   180 allocs/op
+BenchmarkCLIRender-8              339501      3581 ns/op    2793 B/op    51 allocs/op
+BenchmarkCLIRenderLongText-8        9174    131492 ns/op   66248 B/op   715 allocs/op
 ```
 
 **Typical Performance**:
-- CLI render: ~20µs (sub-millisecond)
+- CLI render: ~4µs (sub-millisecond)
 - API response: <10ms (including JSON serialization)
 - Memory: ~10MB resident, handles concurrent requests efficiently
 - Binary size: ~9.5MB (with embedded assets)
