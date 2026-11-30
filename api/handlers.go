@@ -82,6 +82,8 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 				writeJSONError(w, "request body too large", http.StatusRequestEntityTooLarge)
 				return
 			}
+			writeJSONError(w, "bad request", http.StatusBadRequest)
+			return
 		}
 		req.Text = r.FormValue("text")
 		req.Cow = r.FormValue("cow")

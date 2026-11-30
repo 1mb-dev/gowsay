@@ -304,6 +304,19 @@ func TestAPIMoo_Multipart(t *testing.T) {
 	}
 }
 
+func TestAPIMoo_RejectsMalformedFormBody(t *testing.T) {
+	m := &Module{columns: 40}
+	req := httptest.NewRequest("POST", "/api/moo", strings.NewReader("text=%zz"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+
+	m.APIMoo(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusBadRequest)
+	}
+}
+
 func TestAPIMoo_ClampsColumns(t *testing.T) {
 	m := &Module{columns: 40}
 	req := httptest.NewRequest("POST", "/api/moo",
