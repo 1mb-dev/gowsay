@@ -2,38 +2,7 @@
 
 ## Overview
 
-gowsay is a single Go binary with three interfaces (CLI, Web UI, API) sharing a common rendering engine.
-
-```
-┌─────────────┐
-│   app.go    │  Entry point - routes to CLI or server
-└──────┬──────┘
-       │
-   ┌───┴────┐
-   │        │
-   ▼        ▼
-┌──────┐  ┌────────┐
-│ CLI  │  │ Server │
-└──┬───┘  └────┬───┘
-   │           │
-   │      ┌────┴─────┬─────────┐
-   │      │          │         │
-   │      ▼          ▼         ▼
-   │   ┌────┐    ┌─────┐   ┌─────┐
-   │   │API │    │Slack│   │Web  │
-   │   │    │    │     │   │UI   │
-   │   └─┬──┘    └──┬──┘   └──┬──┘
-   │     │          │         │
-   └─────┴──────────┴─────────┘
-                │
-                ▼
-         ┌────────────┐
-         │ cow/       │  Core rendering engine
-         │ - render() │
-         │ - cows     │
-         │ - moods    │
-         └────────────┘
-```
+gowsay is a single Go binary with four interfaces (CLI, HTTP API, Slack command, web page) sharing a common rendering engine. `app.go` routes to CLI or server mode; every interface calls `cow.Render`.
 
 ## Package Responsibilities
 
@@ -45,8 +14,8 @@ gowsay is a single Go binary with three interfaces (CLI, Web UI, API) sharing a 
 ### `cow/`
 Core rendering logic - no HTTP dependencies
 - `render.go` - Main `Render()` function, balloon building, text wrapping
-- `cows.go` - 49 cow templates as embedded strings
-- `moods.go` - 8 facial expression configurations
+- `cows.go` - cow templates as embedded strings
+- `moods.go` - facial expression configurations
 - `messages.go` - Random moo messages
 
 ### `api/`
@@ -67,19 +36,6 @@ The page, embedded at compile time and rendered on the server
 - `static/` - `page.css`, `page.js` and the published assets
 
 ## Request Flow
-
-### CLI Mode
-```
-User input → flag parse → cow.Render() → stdout
-```
-
-### API Mode
-```
-HTTP request → handlers.APIMoo →
-  validate params →
-  cow.Render() →
-  JSON response
-```
 
 ### Web UI Mode
 ```
@@ -112,32 +68,20 @@ routes.
 
 ## Configuration
 
-All config via environment variables:
-- `PORT` - HTTP server port (default: 9000)
-- `SLACK_SIGNING_SECRET` - Slack app signing secret; `/say` verifies `X-Slack-Signature` and returns 401 when unset
-- `GOWSAY_COLUMNS` - Text wrapping width, 1-500 (default: 40)
-- `GOWSAY_PUBLIC_URL` - Absolute http(s) origin for the canonical link and Open Graph tags; set it when a TLS-terminating proxy sits in front (default: the request's own host and the connection's scheme)
+All configuration is environment variables; see [the README](../README.md#configuration).
 
 ## Deployment
 
-### Single Binary
-- Statically linked Go binary (~9.5MB with embedded assets)
-- No runtime dependencies
-- Works on Linux, macOS, Windows
-
-### Docker
-- Multi-stage build (Go 1.24 → scratch)
-- Final image ~9.5MB
-- Default: runs server on port 9000
-- Override: `docker run gowsay --help` for CLI mode
+A statically linked binary (~9.5-9.8 MB stripped) builds for Linux, macOS and Windows. Docker uses a `golang:1.24-alpine` build stage and a `scratch` final image. The runbook, host model, drills and rollback are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Testing Strategy
 
 - **Unit tests**: Core rendering logic in `cow/`
 - **Handler tests**: HTTP endpoint behavior in `api/`
-- **Integration tests**: Full server lifecycle
+- **Integration tests**: `routes()` driven through `httptest.NewServer`; `runServer`'s listener lifecycle is not covered in-process
 - **Edge cases**: Unicode, large inputs, concurrent requests
-- Coverage: 87% API, 98% cow rendering
+
+Coverage over the module, measured with `go test ./... -coverpkg=./... -coverprofile=cover.out && go tool cover -func=cover.out`: 90.3% total, 100% `cow/`.
 
 ## Design Decisions
 
@@ -158,7 +102,7 @@ Fast lookup, easy to extend, no file I/O at runtime.
 ## Adding Features
 
 ### New Cow
-Add to `cow/cows.go` - update `cowNames` slice and `cows` map.
+See [CONTRIBUTING](../CONTRIBUTING.md#adding-a-new-cow).
 
 ### New Endpoint
 Add handler to `api/handlers.go`, register route in `app.go`.
@@ -168,7 +112,5 @@ Add to `cow/moods.go` - update `moods` map and `moodNames` slice.
 
 ## Performance
 
-- Typical render: <1ms
-- API response: <10ms (includes network)
-- Memory: ~10MB resident
-- Concurrency: Stateless handlers, safe for concurrent use
+- A typical render is a few microseconds (benchmarks in [TECHNICAL_BLOG.md](TECHNICAL_BLOG.md)).
+- Renders are stateless, so concurrent renders share nothing. `/say` keeps a per-reason rejection limiter.

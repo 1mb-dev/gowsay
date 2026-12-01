@@ -1,530 +1,179 @@
-# Building a Modern Cowsay: One Binary, Three Interfaces
-
-*This article describes the v2.0 build. The web surface has since become a server-rendered page; the code excerpts below are kept as the record of that build.*
+# gowsay: One Binary, Four Interfaces
 
 ## Introduction
 
-Cowsay has been a Unix staple since 1999—a simple program that makes ASCII cows say things. While the original Perl implementation works fine, modern deployment environments often need different interfaces: a CLI for terminal use, an HTTP API for integrations, and a web UI for accessibility.
-
-This article examines the design and implementation of gowsay, a Go reimplementation that provides all three interfaces in a single statically-linked binary. We'll explore the architectural decisions, implementation patterns, and practical tradeoffs involved in building a focused, maintainable tool.
-
-**What We Built**: A ~9.5MB binary that functions as:
-- A command-line tool with pipe support and flag parsing
-- A REST API server with JSON endpoints
-- A web interface with embedded assets
-- A Slack integration endpoint
-
-**Why It Matters**: The design demonstrates how to structure a multi-interface Go application without frameworks, abstraction layers, or complex configuration management.
+Cowsay has been a Unix staple since 1999: a program that makes an ASCII cow say things. The original Perl implementation works, but a terminal is not the only place a cow is wanted. gowsay is a Go reimplementation that serves the same cow through a CLI, an HTTP API, a Slack slash command, and a web page, all from one statically linked binary.
 
 ## Problem Space
 
-The original cowsay implementation has limitations in modern environments:
+The original cowsay carries a Perl script and separate cow files, which makes deployment a coordination problem. It has no HTTP interface, so an alerting system cannot ask it for a message. It is terminal-only, so a status page cannot show a cow. gowsay keeps the original's simplicity and adds the interfaces without adding a framework, an abstraction layer, or a configuration language.
 
-1. **Deployment**: Perl script + separate cow files requires coordinated deployment
-2. **Integration**: No HTTP API, limiting programmatic access
-3. **Accessibility**: Terminal-only, no web interface for non-technical users
-4. **Configuration**: Hard to package for cloud deployment (Lambda, container registries)
+## Architecture
 
-We needed a solution that:
-- Deploys as a single artifact
-- Works identically across platforms (Linux, macOS, Windows)
-- Provides multiple interfaces without code duplication
-- Maintains the simplicity of the original
-
-## Architecture Overview
-
-The system follows a three-layer design:
+One binary decides its mode from the first argument. `serve` starts the HTTP server; anything else is CLI mode.
 
 ```mermaid
 graph TB
-    subgraph "Entry Point"
-        A[app.go] -->|CLI mode| B[CLI Handler]
-        A -->|serve command| C[HTTP Server]
-    end
-
-    subgraph "Interface Layer"
-        B --> D[cow.Render]
-        C --> E[API Handlers]
-        C --> F[Slack Handler]
-        C --> G[Web UI Handler]
-        E --> D
-        F --> D
-        G --> H[Static Assets]
-    end
-
-    subgraph "Core Layer"
-        D[cow.Render]
-        I[49 Cow Templates]
-        J[8 Mood Configs]
-        K[Text Wrapping]
-        D --> I
-        D --> J
-        D --> K
-    end
-
-    style D fill:#90EE90
-    style A fill:#87CEEB
+    A[app.go] -->|CLI| B[cow.Render]
+    A -->|serve| C[HTTP mux]
+    C --> D[/say — Slack]
+    C --> E[/api/moo, /api/cows, /api/moods]
+    C --> F[/ — server-rendered page]
+    C --> G[icons, manifest, share card]
+    B --> H[cows + moods + messages]
+    D --> B
+    E --> B
+    F --> B
 ```
-
-### Package Structure
 
 ```
 gowsay/
-├── app.go           # Entry point and routing
-├── cow/             # Core rendering (no HTTP dependencies)
-│   ├── render.go    # Main Render() function
+├── app.go           # entry point, flags, server wiring, routes
+├── cow/             # rendering; no HTTP or CLI dependencies
+│   ├── render.go    # Render, balloon, wrapping
 │   ├── cows.go      # 49 cow templates
-│   ├── moods.go     # 8 facial expressions
-│   └── messages.go  # Random messages
-├── api/             # HTTP handlers and server
-│   ├── init.go      # Server setup, Slack handler
-│   ├── handlers.go  # REST API endpoints
-│   ├── middleware.go# CORS
-│   └── types.go     # Request/response structs
-└── web/             # Static assets (embedded)
-    └── embed.go     # HTML/CSS/JS
+│   ├── moods.go     # 8 moods
+│   └── messages.go  # random messages
+├── api/             # HTTP handlers, Slack, CORS
+├── web/
+│   ├── page.go      # renders page.html with the stylesheet and client
+│   ├── assets.go    # the published asset set and its content types
+│   ├── page.html
+│   └── static/
+└── deploy/          # systemd unit and Caddy examples
 ```
 
-**Key Principle**: The `cow/` package has zero dependencies on HTTP or CLI concerns. It's pure rendering logic that all interfaces consume.
+The `cow/` package has no knowledge of HTTP or flags. Every interface calls the same `Render`.
 
-## Data Flow
-
-### CLI Mode
-```mermaid
-sequenceDiagram
-    participant User
-    participant Main
-    participant Flags
-    participant Cow
-    participant Stdout
-
-    User->>Main: gowsay -c dragon "Fire!"
-    Main->>Flags: Parse arguments
-    Flags->>Cow: Render(text, cow, mood, action)
-    Cow->>Cow: Load template
-    Cow->>Cow: Apply mood to eyes/tongue
-    Cow->>Cow: Build speech balloon
-    Cow->>Cow: Substitute placeholders
-    Cow->>Stdout: ASCII art string
-    Stdout->>User: Display result
-```
-
-### API Mode
-```mermaid
-sequenceDiagram
-    participant Client
-    participant Handler
-    participant Validator
-    participant Cow
-    participant Response
-
-    Client->>Handler: POST /api/moo {"text":"Hello","cow":"dragon"}
-    Handler->>Validator: Check required fields
-    Validator->>Validator: Validate cow exists
-    Validator->>Cow: Render(text, cow, mood, action)
-    Cow->>Response: ASCII art string
-    Response->>Client: {"output": "..."}
-```
-
-## Implementation Details
-
-### 1. Entry Point Design
-
-The binary decides its mode based on command-line arguments:
+## Entry Point
 
 ```go
 func main() {
-    if len(os.Args) > 1 && os.Args[1] == "serve" {
-        runServer()
-        return
-    }
-    runCLI()
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		runServer()
+		return
+	}
+	os.Exit(runCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 ```
 
-This approach avoids complex subcommand parsers (like Cobra) while keeping the interface intuitive. The default behavior is CLI mode—running `gowsay` without arguments attempts to read from stdin, matching the original cowsay behavior.
+Version resolution precedes this switch; it is omitted here.
 
-### 2. Core Rendering Function
+The first argument selects the mode, which avoids a subcommand library while keeping `gowsay "hi"` and `gowsay serve` unsurprising. `runCLI` takes its streams as arguments, so tests drive it without touching the process.
 
-The heart of the application is a single function in `cow/render.go`:
+## Rendering
+
+The heart is one function in `cow/render.go`:
 
 ```go
 func Render(text []string, cowName, mood, action string, columns int) string {
-    columns = ClampColumns(columns)
+	columns = ClampColumns(columns)
+	inputs := wrapText(text, columns)
+	if len(inputs) == 0 {
+		inputs = wrapText([]string{RandomMessage()}, columns)
+	}
+	width := maxWidth(inputs)
+	msgs := padLines(inputs, width)
 
-    // 1. Wrap to the column budget; empty input falls back to a random message
-    inputs := wrapText(text, columns)
-    if len(inputs) == 0 {
-        inputs = wrapText([]string{RandomMessage()}, columns)
-    }
-    width := maxWidth(inputs)
-    msgs := padLines(inputs, width)
+	face := newFace(cowName, mood)
+	balloon := buildBalloon(face, action, msgs, width)
+	cow := renderCow(face)
 
-    // 2. Build the balloon and the cow
-    face := newFace(cowName, mood)
-    balloon := buildBalloon(face, action, msgs, width)
-
-    return fmt.Sprintf("%s%s", balloon, renderCow(face))
+	return fmt.Sprintf("%s%s", balloon, cow)
 }
 ```
 
-This function is:
-- **Pure**: No side effects. The same non-empty input produces the same output; empty input picks a random message
-- **Testable**: Easy to verify with table-driven tests
-- **Reusable**: CLI, API, and web handlers all call this function
+The function is deterministic for non-empty input: the same input produces the same output, and empty input picks a random message. Table-driven tests cover wrapping, clamping and the balloon.
 
-### 3. Template System
+## Templates
 
-Cows are stored as string templates with placeholders:
+Cows are string templates with three placeholders:
 
 ```go
-cows["dragon"] = `      {{.Thoughts}}           {{.Thoughts}}
-       {{.Thoughts}}         {{.Thoughts}}
-                  / \  //\
-    |\___/|      /   \//  \\
-    /0  0  \__  /    //  | \ \
-   /     /  \/_/    //   |  \  \
-   @_^_@'/   \/_   //    |   \   \
-   //_^_/     \/_ //     |    \    \
-( //) |        \///      |     \     \
-( / /) _|_ /   )  //       |      \     _\
-( // /) '/,_ _ _/  ( ; -.    |    _ _\.-~        .-~~~^-.
-(( / / )) ,-{        _      `-.|.-~-.           .~         `.
+cows["default"] = `        {{.Thoughts}}   ^__^
+         {{.Thoughts}}  ({{.Eyes}})\_______
+            (__)\       )\/\
+             {{.Tongue}} ||----w |
+                ||     ||
 `
-```
 
-The `{{.Eyes}}`, `{{.Tongue}}`, and `{{.Thoughts}}` placeholders are replaced at render time based on mood and action parameters.
-
-```go
 func renderCow(f *Face) string {
-    return strings.NewReplacer(
-        "{{.Eyes}}", f.Eyes,
-        "{{.Tongue}}", f.Tongue,
-        "{{.Thoughts}}", f.Thoughts,
-    ).Replace(cows[f.cowfile])
+	return strings.NewReplacer(
+		"{{.Eyes}}", f.Eyes,
+		"{{.Tongue}}", f.Tongue,
+		"{{.Thoughts}}", f.Thoughts,
+	).Replace(cows[f.cowfile])
 }
 ```
 
-**Design Decision**: We substitute with a single `strings.NewReplacer` pass rather than Go's `text/template` package. Nothing is parsed per render, and because the replacer makes one non-rescanning pass, a mood value that happens to contain `{{.Eyes}}` is emitted literally instead of being substituted again.
+The cow is a plain string, so no template is parsed per render, and `strings.NewReplacer` makes one non-rescanning pass: a mood value containing `{{.Eyes}}` is emitted literally instead of substituted again.
 
-### 4. HTTP API Design
+## HTTP API
 
-The REST API follows a minimal design:
+`/api/moo` accepts JSON on POST and query parameters otherwise. The handler caps the body before decoding and parses the media type, so `application/json; charset=utf-8` is accepted:
 
 ```go
-func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
-    // Parse JSON body or query parameters
-    var req MooRequest
-    if r.Header.Get("Content-Type") == "application/json" {
-        json.NewDecoder(r.Body).Decode(&req)
-    } else {
-        req = parseQueryParams(r)
-    }
-
-    // Validate
-    if req.Text == "" {
-        writeError(w, "text is required", http.StatusBadRequest)
-        return
-    }
-
-    // Render
-    output := cow.Render([]string{req.Text}, req.Cow, req.Mood, req.Action, req.Columns)
-
-    // Respond
-    json.NewEncoder(w).Encode(MooResponse{Output: output})
+r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+if mediaType == "application/json" && r.Method == "POST" {
+	// decode JSON
+} else {
+	// form and query parameters
 }
 ```
 
-**Design Decisions**:
-- Accept both JSON and query parameters (flexibility for different clients)
-- No versioning (breaking changes warrant major version bump)
-- No pagination (responses are always single renders)
-- No rate limiting (add at reverse proxy if needed)
+`text` in the query string is capped at 8 KiB; larger text goes in a POST body. A body over 64 KiB, or a query value over 8 KiB, returns 413. Text over 8 KiB needs `columns` of at least 4, because the balloon has to wrap somewhere. `columns` is clamped to 1-500. The `output` field is fenced for Slack.
 
-### 5. Asset Embedding
+`/say` is the Slack endpoint. It verifies `X-Slack-Signature` over the raw body with `SLACK_SIGNING_SECRET` and returns 401 when the secret is unset or the signature does not match. There is no token fallback.
 
-The web UI is embedded at compile time using Go 1.16+ embed:
+`/health` reports the version and whether `/say` is enabled.
 
-```go
-//go:embed index.html static/*
-var Files embed.FS
-```
+## The Page
 
-This eliminates the need to:
-- Track separate asset files
-- Configure asset paths
-- Handle missing files at runtime
-- Manage CDN deployments
-
-The tradeoff is that UI updates require recompiling, but for a small project, this simplicity is worthwhile.
-
-## Key Design Decisions
-
-### 1. Stdlib Over Frameworks
-
-**Decision**: Use `net/http` and `flag` packages rather than Gin, Echo, or Cobra.
-
-**Rationale**:
-- Project needs are simple (5 HTTP routes, 7 CLI flags)
-- Stdlib is stable, well-documented, and always available
-- Fewer dependencies mean smaller binaries and fewer security updates
-- Code remains readable to anyone familiar with Go
-
-**Cost**: More boilerplate than frameworks provide. We write our own routing, middleware, and flag handling.
-
-**When This Breaks Down**: If you need complex routing (nested resources, path parameters), middleware chains, or 20+ CLI subcommands, frameworks become valuable.
-
-### 2. Single Binary vs Separate Services
-
-**Decision**: One binary that runs in different modes.
-
-**Rationale**:
-- Deployment is simpler (one artifact to build, version, and distribute)
-- No service discovery or inter-process communication
-- Shared code naturally stays shared
-- Docker image is ~9.5MB (scratch base + binary)
-
-**Cost**: Can't independently scale CLI vs API. Can't deploy different versions simultaneously.
-
-**When This Breaks Down**: If API usage scales beyond vertical scaling capacity, or you need to update CLI and API on different schedules.
-
-### 3. Environment Variables for Configuration
-
-**Decision**: No config files, only env vars (`PORT`, `SLACK_SIGNING_SECRET`, `GOWSAY_COLUMNS`).
-
-**Rationale**:
-- 12-factor app methodology
-- Container-friendly
-- No config file parsing logic
-- No file permissions or locations to manage
-
-**Cost**: Can't provide hierarchical configuration or comments. Must use external tools (Kubernetes ConfigMaps, Docker Compose) for complex setups.
-
-**When This Breaks Down**: If you need environment-specific overrides, secrets management, or dozens of config options.
-
-### 4. Embedded Assets vs Separate Files
-
-**Decision**: Embed HTML/CSS/JS in binary using `go:embed`.
-
-**Rationale**:
-- Single deployment artifact
-- No broken references at runtime
-- Assets versioned with code
-- Easier to distribute (just copy binary)
-
-**Cost**: UI changes require recompilation. Binary size increases (but only ~50KB for our assets).
-
-**When This Breaks Down**: If you have a dedicated frontend team deploying independently, or need to serve assets via CDN with aggressive caching.
-
-## Real-World Applications
-
-### Use Case 1: CLI Tool
-```bash
-# Generate ASCII art for commit messages
-git log -1 --pretty=%B | gowsay -c tux
-
-# Fun MOTD in .bashrc
-gowsay -r "Welcome back!"
-
-# Pipe processing
-echo "Error: Database connection failed" | gowsay -c daemon -m dead
-```
-
-### Use Case 2: Monitoring Alerts
+The web page is one server-rendered response. `web/page.html` supplies the skeleton, and `web/static/page.css` and `web/static/page.js` are inlined into it, so the document has no render-blocking sub-resources and the first paint already carries the cow. Icons, the web manifest and the share card are separate embedded responses served from exact routes.
 
 ```go
-// In your alerting system
-func FormatAlert(severity, message string) string {
-    mood := map[string]string{
-        "critical": "dead",
-        "warning":  "paranoid",
-        "info":     "default",
-    }[severity]
-
-    resp, _ := http.Post("http://gowsay:9000/api/moo",
-        "application/json",
-        strings.NewReader(fmt.Sprintf(`{"text":"%s","mood":"%s"}`, message, mood)))
-    // ... send to Slack
-}
+//go:embed page.html static/*
+var content embed.FS
 ```
 
-### Use Case 3: Web Dashboard
+The `go:embed` set ships the page and its assets inside the binary.
 
-Embed in status pages or internal tools for lighter error messages:
+## Design Decisions
 
-```javascript
-fetch('/api/moo', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-        text: '503 Service Unavailable',
-        cow: 'skeleton',
-        mood: 'dead'
-    })
-})
-.then(r => r.json())
-.then(data => console.log(data.output));
-```
+**Stdlib over frameworks.** The router is `net/http`'s mux. The cost is hand-written routing and middleware. It breaks down when the surface grows to authentication, content negotiation and versioned APIs; a framework earns its place there.
 
-## Performance Characteristics
+**One binary over separate services.** The CLI, API, Slack command and page share `cow.Render` and ship together. The cost is a larger binary and a deploy that restarts all four surfaces. It breaks down if the API and page need independent scaling or release cadence.
 
-Benchmarks on an Intel i5-8257U (macOS):
+**Environment variables over a config file.** `PORT`, `SLACK_SIGNING_SECRET`, `GOWSAY_COLUMNS` and `GOWSAY_PUBLIC_URL` are the whole configuration. The cost is no comments and no hierarchy, which is fine at four keys. It breaks down when configuration needs structure or several sources.
+
+**Embedded assets over files.** The binary is self-contained, so `scp` is a complete deployment. The cost is a rebuild for every page change. It breaks down when assets outgrow a few tens of kilobytes or need cache-busted delivery from a CDN.
+
+## Testing
+
+The renderer is tested directly; the HTTP surface is driven through `routes()` with `httptest.NewServer`, so handlers, middleware and limits run as they do in production. `runServer`'s listener lifecycle is the one part not covered in-process. Coverage over the whole module, measured with `go test ./... -coverpkg=./... -coverprofile=cover.out && go tool cover -func=cover.out`:
 
 ```
-BenchmarkCLIRender-8              339501      3581 ns/op    2793 B/op    51 allocs/op
-BenchmarkCLIRenderLongText-8        9174    131492 ns/op   66248 B/op   715 allocs/op
+cow: 100.0%  total: 90.3%
 ```
 
-**Typical Performance**:
-- CLI render: ~4µs (sub-millisecond)
-- API response: <10ms (including JSON serialization)
-- Memory: ~10MB resident
-- Binary size: ~9.5MB (with embedded assets)
+The full gate is `make audit`: tidy, gofmt, vet, staticcheck, govulncheck and tests with the race detector.
 
-**Bottlenecks**:
-- Text wrapping for very long messages (>1000 words)
-- String concatenation in balloon building
-- JSON marshaling/unmarshaling
+## Deploying
 
-None of these are problematic for typical use (messages under 500 characters).
+Docker builds a static Linux binary in `golang:1.24-alpine` and copies it to a `scratch` image that runs as UID 65532. The image has no shell. For a systemd host, `deploy/gowsay.service.example` pins `MemoryMax=128M` and requires the environment file; that file carries `GOWSAY_PUBLIC_URL`, so the page's canonical link is the public origin behind TLS. The step-by-step runbook, drills and rollback are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Testing Strategy
+## Performance
 
-The project maintains about 87% API coverage and 98% core rendering coverage through:
+Benchmarks on an Intel i5-8257U (macOS), 2026-12-01:
 
-**Unit Tests**: Core rendering logic
-```go
-func TestRender(t *testing.T) {
-    result := cow.Render([]string{"test"}, "default", "", "say", 40)
-    if !strings.Contains(result, "test") {
-        t.Error("Output should contain input text")
-    }
-    if !strings.Contains(result, "\\") {
-        t.Error("Output should contain cow ASCII art")
-    }
-}
+```
+BenchmarkCLIRender-8            283576      3590 ns/op    2793 B/op    51 allocs/op
+BenchmarkCLIRenderLongText-8      9652    134616 ns/op   66248 B/op   715 allocs/op
 ```
 
-**Handler Tests**: HTTP endpoint behavior
-```go
-func TestAPIMoo(t *testing.T) {
-    m := api.NewModule()
-    req := httptest.NewRequest("POST", "/api/moo",
-        strings.NewReader(`{"text":"test","cow":"default"}`))
-    w := httptest.NewRecorder()
-    m.APIMoo(w, req)
-    // assert w.Code == 200
-}
-```
+A typical render is a few microseconds; long text is dominated by wrapping and string building. Neither is a problem below a few hundred kilobytes.
 
-**Integration Tests**: Full server lifecycle
-```go
-func TestServerIntegration(t *testing.T) {
-    server := httptest.NewServer(mux)
-    defer server.Close()
-    // test all endpoints in sequence
-}
-```
+## Source
 
-**Edge Cases**: Unicode, large inputs, concurrent requests
-
-## Deployment
-
-### Docker
-```bash
-docker build -t gowsay .
-export SLACK_SIGNING_SECRET=your-signing-secret
-docker run -p 127.0.0.1:9000:9000 -e SLACK_SIGNING_SECRET gowsay
-```
-
-Multi-stage build produces ~9.5MB image (Go 1.24 builder → scratch base).
-
-### Binary Distribution
-```bash
-GOOS=linux GOARCH=amd64 go build -ldflags='-s -w' -o gowsay
-# Binary works on any Linux system, no dependencies
-```
-
-### Kubernetes
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: gowsay
-spec:
-  replicas: 2
-  template:
-    spec:
-      containers:
-      - name: gowsay
-        image: gowsay:latest
-        args: ["serve"]
-        env:
-        - name: SLACK_SIGNING_SECRET
-          valueFrom:
-            secretKeyRef:
-              name: gowsay-secret
-              key: signing-secret
-        ports:
-        - containerPort: 9000
-```
-
-## Lessons Learned
-
-### What Worked Well
-
-1. **Package separation**: The `cow/` package being HTTP-agnostic made testing trivial and kept interfaces clean.
-
-2. **Single binary deployment**: No deployment issues with missing files, version mismatches, or dependency conflicts.
-
-3. **Embedded assets**: Web UI "just works" without configuring asset paths or dealing with MIME types.
-
-4. **Stdlib-first approach**: Code remains readable and maintainable without framework-specific knowledge.
-
-### What Could Be Better
-
-1. **Cow storage**: Templates are hardcoded in Go. Adding cows requires recompilation. Could support loading from files as fallback.
-
-2. **API versioning**: No versioning strategy. Future breaking changes will require careful migration planning.
-
-3. **Observability**: Structured logs via `log/slog`, but no metrics. Adding Prometheus endpoints would require minimal work but wasn't needed yet.
-
-4. **Configuration**: Only 4 environment variables. As features grow, might need structured config.
-
-## When to Use This Approach
-
-**Good Fit**:
-- Tools that need multiple interfaces (CLI + API)
-- Internal utilities and fun projects
-- Container-deployed services
-- Cross-platform deployment requirements
-- Projects with simple routing and no database
-
-**Poor Fit**:
-- Complex business logic requiring layered architecture
-- Services needing independent scaling of components
-- Applications with frequent UI updates by separate team
-- Projects requiring extensive configuration
-- Systems with dozens of API endpoints and complex auth
-
-## Conclusion
-
-Building gowsay demonstrated that Go's standard library provides sufficient functionality for a focused application without frameworks. The resulting binary is portable, fast, and maintainable by any Go developer.
-
-The key to success was defining clear boundaries: the core rendering logic has zero dependencies, interface layers are thin adapters, and configuration is minimal. This kept complexity low while providing three distinct user interfaces.
-
-The full source code is available on GitHub with comprehensive tests and documentation. The project serves as a practical example of building multi-interface Go applications with minimal dependencies.
-
----
-
-**Technical Specifications**:
-- Language: Go 1.24+
-- Dependencies: 2 (go-runewidth, go-wordwrap)
-- Binary Size: ~9.5MB
-- Test Coverage: 87% API, 98% core
-- Lines of Code: ~2,500 (excluding tests)
-
-**Links**:
-- Repository: github.com/1mb-dev/gowsay
-- Architecture: docs/ARCHITECTURE.md
-- Contributing: CONTRIBUTING.md
+[github.com/1mb-dev/gowsay](https://github.com/1mb-dev/gowsay) · MIT
