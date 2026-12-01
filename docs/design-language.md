@@ -158,21 +158,21 @@ What it may not say: "Add to Slack", "works with Slack", "coming soon", or any i
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-11-30 | No hue; inverse video for state | The renderer emits no color; every canonical sighting is monochrome; the terminal's own selection is inversion. Warm cream and amber read as a stock assistant palette; green belongs to another product. |
-| 2026-11-30 | System mono only, no webfont | The page sets type in the visitor's terminal font; no download, no build step, no brand. |
-| 2026-11-30 | No authored motion | Nothing to disable under reduced motion; the artifact's behavior is "the text changes". |
-| 2026-11-30 | Delete the mode toggle | A toggle resets on reload, cannot persist, and argues with the OS. |
-| 2026-11-30 | Left margin, top-anchored | A terminal prints at the left margin; centring floated the bubble in a void. |
-| 2026-11-30 | One wordmark (`gowsay`), never the domain | The duplicate domain repeats the address bar and spends the first fixation. |
-| 2026-11-30 | Counts appear once, in the picker titles | Inventory is not the product; the trigger shows the current value. |
-| 2026-11-30 | Slack fold, constraint in the summary | No public app; installing is not something a visitor can do. |
-| 2026-11-30 | The herd is an inline listbox; `share` is the label | Native selects and icon controls were rejected: the list belongs to the page's own material, and `share` produces a link, not a sheet. |
-| 2026-11-30 | Well 56 rem, art cap 32 px | At 1440 the earlier 46 rem well with a 26 px cap read as a 1280 layout (the well 51 % of the width, the art 30 % of the height). The pair moves together: the cap alone is inert below a 692.7 px well. Cost: ~55 px of long-message room; the entry cap at 3 rows gives some back. |
-| 2026-11-30 | Values bracketed, not underlined | The underline is the link signifier (`install`, `source`); brackets are the terminal's argument slot and the Slack usage already uses them. |
-| 2026-11-30 | First paint is server-rendered `/` | The no-JS recipient and the `?t` share are the win. A client-rendered static document was the alternative. |
-| 2026-11-30 | Input is a `<textarea rows=1>` | The renderer supports newlines and a paste must not be eaten; a single-line field would drop a pasted newline. |
-| 2026-12-01 | One column count for the session, computed by the server | Breakpoint sizing rewrapped 40 → 30 on the first keystroke at 400 px, a ~30 % rescale of the cow exactly when attention is on it. One width removes the jump and one render path. Cost: the art is ~13.7 px on a 400 px phone instead of ~18 px, so principle 1 inverts at that width; above 768 px nothing changes. |
-| 2026-12-01 | The listbox stays open on a pick, and is anchored to the viewport while open | Closing on pick made the trigger a mode: three cows cost six activations. The cost was the close, not the listbox. The candidates measured: a persistent index of every cow takes 142 px of headroom and scrolls the page at 1440×900 with a long message (962 px) and at 400×800 (1316 px); anchoring the popup was needed too, because a taller cow moved it by up to 147 px while one was being picked. |
+| 2026-11-30 | No hue; inverse video for state | The renderer emits no color and every canonical sighting is monochrome; a hue would be imported. |
+| 2026-11-30 | System mono only, no webfont | No download, no build step, no brand. |
+| 2026-11-30 | No authored motion | Nothing to disable under reduced motion. |
+| 2026-11-30 | No mode toggle | It resets on reload and argues with the OS theme. |
+| 2026-11-30 | Left margin, top-anchored | A terminal prints at the left; centring floated the bubble. |
+| 2026-11-30 | One wordmark (`gowsay`), never the domain | The domain repeats the address bar. |
+| 2026-11-30 | Counts once, in the picker titles | Inventory is not the product. |
+| 2026-11-30 | Slack fold, constraint in the summary | No public app; installing is not a visitor action. |
+| 2026-11-30 | Inline listbox; `share` is the label | Native selects and icon controls were rejected; `share` makes a link, not a sheet. |
+| 2026-11-30 | Well 56 rem, art cap 32 px | 46 rem/26 px read as a 1280 layout at 1440; the pair moves together; cost ~55 px of long-message room. |
+| 2026-11-30 | Values bracketed, not underlined | The underline is the link signifier. |
+| 2026-11-30 | First paint server-rendered `/` | The no-JS recipient and `?t` share; client rendering was the alternative. |
+| 2026-11-30 | Input `<textarea rows=1>` | Newlines survive a paste; a single-line field would drop them. |
+| 2026-12-01 | One column count, computed by the server | Breakpoints rewrapped 40 → 30 on the first keystroke at 400 px, a ~30 % rescale; cost ~13.7 px art at 400 px. |
+| 2026-12-01 | Listbox stays open and anchored | Closing on pick made a mode; an index cost 142 px and an unanchored popup moved up to 147 px. |
 
 Each row is the shipped choice; the alternative named in its Why is what a later change reopens.
 
