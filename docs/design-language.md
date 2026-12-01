@@ -21,7 +21,7 @@ The feeling: the tool's own terminal, at reading size. Monochrome, flat, quiet; 
 
 ## Color tokens
 
-Every value is neutral (r = g = b). No tint, no accent hue. Values are the CSS source of truth; the ratios below are measured (WCAG 2.x sRGB, 2026-11-30).
+Every value is neutral (r = g = b). No tint, no accent hue. The table mirrors `web/static/page.css`, the value source of truth; the ratios below are measured (WCAG 2.x sRGB, 2026-11-30).
 
 | Token | Dark | Light | Job |
 |---|---|---|---|
@@ -45,18 +45,6 @@ Every value is neutral (r = g = b). No tint, no accent hue. Values are the CSS s
 
 Rules of use: **dim** is guidance; **ink** is artifact, value, action; **inverse** is state. Nothing else changes color. No `opacity` on text (a 75 %-opacity footer measured 2.78:1). `::selection` uses the inverse pair, so the browser's default blue never appears.
 
-```css
-:root {
-  color-scheme: dark;
-  --bg:#0a0a0a; --ink:#e8e8e8; --dim:#a3a3a3; --line:#666666; --surface:#161616;
-  --accent-bg: var(--ink); --accent-fg: var(--bg);
-}
-@media (prefers-color-scheme: light) {
-  :root { color-scheme: light; --bg:#fafafa; --ink:#141414; --dim:#575757; --line:#8a8a8a; --surface:#ffffff; }
-}
-::selection { background: var(--accent-bg); color: var(--accent-fg); }
-```
-
 ## Typography
 
 One stack, no download, nothing outside it:
@@ -66,7 +54,7 @@ One stack, no download, nothing outside it:
         Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
 ```
 
-`ui-monospace` resolves to the visitor's own monospace — the point of the page. No `@font-face`, no Google Fonts, no serif: every canonical rendering of this tool is monospace, and an editorial serif is its own AI-startup signal.
+`ui-monospace` resolves to the visitor's own monospace — the point of the page. No `@font-face`, no Google Fonts, no serif: every canonical rendering of this tool is monospace, and an editorial serif is its own AI-startup signal. The CSS blocks in this section mirror `web/static/page.css`, the source of truth; the prose explains the constraints.
 
 The grid must hold: `letter-spacing: 0`, `font-variant-ligatures: none`, `font-variant-numeric: tabular-nums`, `white-space: pre` on the art. Ligatures off because `->` and `||` must not collapse — that breaks both the art and the copied bytes.
 
@@ -146,7 +134,7 @@ One mark: a filled speech balloon with the terminal's `>` knocked out, drawn on 
 
 ## The Slack surface
 
-One native `<details>`, closed, in the lower layer. The summary carries the constraint before it is opened: `Slack: /moo, self-hosted`. Open, it is ~40 words: the usage line, the requirement (a Slack app slash command pointed at your own gowsay host, with `SLACK_SIGNING_SECRET` set), a reply that is the cow in a code block, and a README setup link.
+One native `<details>`, closed, in the lower layer. The summary carries the constraint before it is opened: `Slack: /moo, self-hosted`. Open, it is ~40 words: the usage line, the requirement (a Slack app slash command pointed at your own gowsay host, with `SLACK_SIGNING_SECRET` set), a reply that is the cow in a code block, and a pointer to the README's Slack Command section.
 
 What it may not say: "Add to Slack", "works with Slack", "coming soon", or any install implication — no public app exists, and this host's `/say` verifies only the operator's own signing secret. What every visitor *can* do is copy the cow and paste it into a Slack code block; the page says that by being copyable, not by adding a button.
 
@@ -181,21 +169,13 @@ What it may not say: "Add to Slack", "works with Slack", "coming soon", or any i
 | 2026-11-30 | The herd is an inline listbox; `share` is the label | Native selects and icon controls were rejected: the list belongs to the page's own material, and `share` produces a link, not a sheet. |
 | 2026-11-30 | Well 56 rem, art cap 32 px | At 1440 the earlier 46 rem well with a 26 px cap read as a 1280 layout (the well 51 % of the width, the art 30 % of the height). The pair moves together: the cap alone is inert below a 692.7 px well. Cost: ~55 px of long-message room; the entry cap at 3 rows gives some back. |
 | 2026-11-30 | Values bracketed, not underlined | The underline is the link signifier (`install`, `source`); brackets are the terminal's argument slot and the Slack usage already uses them. |
+| 2026-11-30 | First paint is server-rendered `/` | The no-JS recipient and the `?t` share are the win. A client-rendered static document was the alternative. |
+| 2026-11-30 | Input is a `<textarea rows=1>` | The renderer supports newlines and a paste must not be eaten; a single-line field would drop a pasted newline. |
 | 2026-12-01 | One column count for the session, computed by the server | Breakpoint sizing rewrapped 40 → 30 on the first keystroke at 400 px, a ~30 % rescale of the cow exactly when attention is on it. One width removes the jump and one render path. Cost: the art is ~13.7 px on a 400 px phone instead of ~18 px, so principle 1 inverts at that width; above 768 px nothing changes. |
 | 2026-12-01 | The listbox stays open on a pick, and is anchored to the viewport while open | Closing on pick made the trigger a mode: three cows cost six activations. The cost was the close, not the listbox. The candidates measured: a persistent index of every cow takes 142 px of headroom and scrolls the page at 1440×900 with a long message (962 px) and at 400×800 (1316 px); anchoring the popup was needed too, because a taller cow moved it by up to 147 px while one was being picked. |
 
-## Decisions
-
-| # | Decision | Ruling | Note |
-|---|---|---|---|
-| A | Herd picker | **inline listbox** | The list in the page's material: `--surface`, 1px edge, inverse active row, `*` on the applied value, a filter on a prompt line. A native select was rejected: the list belongs to the page's own material. |
-| B | First paint | **server-rendered `/`** | The no-JS recipient and the `?t` share are the win. A static document rendered by the client was the alternative. |
-| C | Slack | **honest fold** | No public app exists; an installable Slack app is a separate distribution workstream. |
-| D | Copy-link label | **`share`** | Confirmation is `link copied`; the control produces a link, not a share sheet. |
-| E | Input | **`<textarea rows=1>`** | The renderer supports newlines and a paste must not be eaten; a single-line field would drop a pasted newline. |
-
-Each row is the shipped choice; the alternative named in its Note is what a later change reopens.
+Each row is the shipped choice; the alternative named in its Why is what a later change reopens.
 
 ## Where this lives
 
-This is the tracked specification. `web/static/page.css` is the value source of truth for the tokens and `TestContrastTokens` parses it, so a token edited in one place and not the other fails the build. The icon and share-card files in `web/static/` are the published images; the document names them in its head.
+This is the tracked specification. `web/static/page.css` is the value source of truth. `TestContrastTokens` parses its two `:root` blocks and fails the build if a token drops below its required contrast ratio; the table above mirrors it. The icon and share-card files in `web/static/` are the published images; the document names them in its head.

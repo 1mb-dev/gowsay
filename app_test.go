@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"testing"
@@ -368,4 +369,29 @@ func TestReadStdin(t *testing.T) {
 			t.Errorf("readStdin(2 MiB) error = %v, want line exceeds", err)
 		}
 	})
+}
+
+func TestResolveVersion(t *testing.T) {
+	stamped := &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}
+	installed := &debug.BuildInfo{Main: debug.Module{Version: "v3.0.0"}}
+
+	cases := []struct {
+		name    string
+		stamped string
+		info    *debug.BuildInfo
+		want    string
+	}{
+		{"ldflags wins", "abc123", installed, "abc123"},
+		{"go install falls back to module version", "devel", installed, "v3.0.0"},
+		{"go build stays devel", "devel", stamped, "devel"},
+		{"no build info stays devel", "devel", nil, "devel"},
+		{"empty stamped falls through", "", installed, "v3.0.0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolveVersion(tc.stamped, tc.info); got != tc.want {
+				t.Errorf("resolveVersion(%q, %v) = %q, want %q", tc.stamped, tc.info, got, tc.want)
+			}
+		})
+	}
 }

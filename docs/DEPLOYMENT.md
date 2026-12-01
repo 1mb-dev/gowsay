@@ -34,10 +34,10 @@ A failed ACME validation can lock issuance for the hostname for an hour, so do n
 ## 2. Build
 
 ```sh
-make production/deploy VERSION=v3.0.0
+make production/deploy VERSION=vX.Y.Z
 ```
 
-The target runs the audit and a clean-tree check, then writes `bin/linux_amd64/gowsay` with `main.version` stamped. `/health` reports the version; `scripts/verify-deploy.sh` checks it. Record the deployed commit (`git rev-parse HEAD`); the tag lands on this SHA after the live checks pass, and `git rev-parse v3.0.0^{commit}` must equal the recorded value.
+The target runs the audit and a clean-tree check, then writes `bin/linux_amd64/gowsay` with `main.version` stamped. `/health` reports the version; `scripts/verify-deploy.sh` checks it. Record the deployed commit (`git rev-parse HEAD`); the tag lands on this SHA after the live checks pass, and `git rev-parse vX.Y.Z^{commit}` must equal the recorded value.
 
 ## 3. Install
 
@@ -90,12 +90,14 @@ The first request issues the certificate; watch `journalctl -u caddy -f` while i
 ## 6. Verify
 
 ```sh
-scripts/verify-deploy.sh gowsay.1mb.dev v3.0.0
+scripts/verify-deploy.sh gowsay.1mb.dev vX.Y.Z
 ```
 
 It waits for the certificate and startup, then checks the TLS chain, the HTTP redirect and HSTS, `/health` (200, `say:enabled`, the stamped version), the page's canonical and balloon, every asset the page and manifest reference, `POST /api/moo`, the query cap (413 over 8 KiB), the unsigned `/say` 401, the 404, and, on the host, the unit's `MemoryMax`.
 
 ## 7. Drills (once, on the host)
+
+Run the drills after the watch window, or accept a brief 502 for a real visitor: the restart and drain drills stop the service while a browser may be watching.
 
 ```sh
 # restart: back in ~5 s
@@ -135,7 +137,7 @@ The binary and the user can stay; nothing else references them.
 ## After the flip
 
 - Watch 15 minutes. Roll back if `/health` fails (including a 5 s timeout), any 5xx appears, or a normal `/api/moo` render times out. `/health` is cheap and cannot see a hang, so the watch includes a real render.
-- Point an uptime probe at `https://gowsay.1mb.dev/api/moo?text=probe` with a keyword check for `probe` (hostname, not the origin address), and test-fire its alert. `/health` is cheap and cannot see a hang; the probe renders what a user renders.
+- Point an uptime probe at `https://gowsay.1mb.dev/api/moo?text=probe` with a keyword check for `probe` (hostname, not the origin address), and test-fire its alert. The probe renders what a user renders.
 - Read the logs: `journalctl -u gowsay -f`, `journalctl -u caddy --grep gowsay.1mb.dev -f`.
 
 ## Troubleshooting

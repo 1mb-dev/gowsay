@@ -19,32 +19,25 @@ make test
 ## Making Changes
 
 **Before submitting a PR:**
-- Run `make audit` (runs tests, linting, security checks)
-- Add tests for new functionality
-- Update README if adding features or changing behavior
+- Run `make audit`: tests, `go mod tidy -diff`, `go mod verify`, gofmt, vet, staticcheck and govulncheck.
+- Add tests for new functionality.
+- Update the README if a feature or behavior changes.
 
 ## Adding a New Cow
 
-1. Edit `cow/cows.go`
-2. Add cow name to `cowNames` slice
-3. Add template to `cows` map in `init()`
-4. Use `{{.Thoughts}}`, `{{.Eyes}}`, `{{.Tongue}}` placeholders
-5. Test: `go run . -c yourcow "test message"`
+1. Edit `cow/cows.go`.
+2. Add the cow name to the `cowNames` slice and the template to the `cows` map.
+3. Use `{{.Thoughts}}`, `{{.Eyes}}` and `{{.Tongue}}` placeholders.
+4. Test: `go run . -c yourcow "test message"`.
+
+`cowNames` and `cows` move together; `TestListMatchesCows` fails on a mismatch.
 
 ## Code Style
 
-- Use `gofmt` for formatting
-- Run `go vet` and `staticcheck`
-- Keep functions focused and testable
-- Add comments for exported functions
+Keep functions focused and testable, and comment exported functions.
 
 ## Pull Requests
 
-- One feature/fix per PR
-- Clear commit messages
-- Reference issues if applicable
-- PRs reviewed within a few days
-
-## Questions?
-
-Open an issue or discussion on GitHub.
+- One feature or fix per PR.
+- Clear commit messages.
+- Reference issues if applicable.

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"sort"
 	"syscall"
 	"time"
@@ -22,11 +23,27 @@ import (
 
 var version = "devel"
 
+// resolveVersion prefers the ldflags-stamped build, then the module version
+// go install records, then the default. Only the first is set by Homebrew and
+// make build.
+func resolveVersion(stamped string, bi *debug.BuildInfo) string {
+	if stamped != "" && stamped != "devel" {
+		return stamped
+	}
+	if bi != nil && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return stamped
+}
+
 // stdinMaxLine bounds one stdin line. Per line and local-only; the HTTP
 // endpoints cap a whole body at 64 KiB. Total stdin is not capped.
 const stdinMaxLine = 1 << 20
 
 func main() {
+	bi, _ := debug.ReadBuildInfo()
+	version = resolveVersion(version, bi)
+
 	// Check if first argument is "serve"
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		runServer()

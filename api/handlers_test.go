@@ -212,6 +212,10 @@ func TestCORS(t *testing.T) {
 				t.Errorf("CORS origin = %s, want *", got)
 			}
 
+			if got := w.Header().Get("Access-Control-Allow-Headers"); got != "Content-Type" {
+				t.Errorf("CORS allow-headers = %q, want Content-Type", got)
+			}
+
 			if tt.method == "OPTIONS" {
 				if w.Code != http.StatusOK {
 					t.Errorf("OPTIONS status = %d, want %d", w.Code, http.StatusOK)
