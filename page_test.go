@@ -400,6 +400,7 @@ func TestBadHostFallsBack(t *testing.T) {
 		{"not a host", "http://localhost/"},
 		{"a:b:c", "http://localhost/"},
 		{"[::1", "http://localhost/"},
+		{"example.com:99999", "http://localhost/"},
 		{"127.0.0.1:9106", "http://127.0.0.1:9106/"},
 		{"[::1]:8080", "http://[::1]:8080/"},
 	} {
