@@ -16,3 +16,8 @@ services:
       # The origin the page advertises. Set it when a proxy terminates TLS.
       - GOWSAY_PUBLIC_URL=${GOWSAY_PUBLIC_URL:-}
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
