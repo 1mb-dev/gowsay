@@ -235,6 +235,10 @@ func TestCORS(t *testing.T) {
 				t.Errorf("CORS allow-headers = %q, want Content-Type", got)
 			}
 
+			if got := w.Header().Get("Access-Control-Expose-Headers"); got != "Retry-After" {
+				t.Errorf("CORS expose-headers = %q, want Retry-After", got)
+			}
+
 			if tt.method == "OPTIONS" {
 				if w.Code != http.StatusOK {
 					t.Errorf("OPTIONS status = %d, want %d", w.Code, http.StatusOK)
@@ -471,7 +475,7 @@ func TestAPIMoo_Concurrent(t *testing.T) {
 	m := NewModule()
 
 	// Test concurrent requests don't cause race conditions
-	const numRequests = 50
+	const numRequests = maxConcurrentMoo
 	done := make(chan bool, numRequests)
 	errors := make(chan error, numRequests)
 
@@ -547,5 +551,152 @@ func TestAPIMoo_Unicode(t *testing.T) {
 				t.Errorf("Unicode test %s: status = %d", tt.name, w.Code)
 			}
 		})
+	}
+}
+
+func fillMooSlots(t *testing.T) {
+	t.Helper()
+	for len(mooSlots) < cap(mooSlots) {
+		mooSlots <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for len(mooSlots) > 0 {
+			<-mooSlots
+		}
+	})
+}
+
+func TestAPIMoo_BusyReturns503(t *testing.T) {
+	m := &Module{columns: 40}
+	fillMooSlots(t)
+
+	w := httptest.NewRecorder()
+	m.APIMoo(w, httptest.NewRequest(http.MethodGet, "/api/moo?text=moo", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", w.Code)
+	}
+	if got := w.Header().Get("Retry-After"); got != "1" {
+		t.Errorf("Retry-After = %q, want 1", got)
+	}
+	var resp ErrorResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil || resp.Error == "" {
+		t.Errorf("want a JSON error body, got %v %q", err, resp.Error)
+	}
+
+	for name, h := range map[string]http.HandlerFunc{
+		"/health":    CORS(Health("test", "disabled")),
+		"/api/cows":  CORS(m.APICows),
+		"/api/moods": CORS(m.APIMoods),
+	} {
+		w := httptest.NewRecorder()
+		h(w, httptest.NewRequest(http.MethodGet, name, nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("%s with moo full: status = %d, want 200", name, w.Code)
+		}
+	}
+
+	<-mooSlots
+	w = httptest.NewRecorder()
+	m.APIMoo(w, httptest.NewRequest(http.MethodGet, "/api/moo?text=moo", nil))
+	if w.Code != http.StatusOK {
+		t.Errorf("one slot free: status = %d, want 200", w.Code)
+	}
+}
+
+// TestAPIMoo_InvalidBeatsBusy: only balloonError rejects this body, so it
+// fails if the acquire moves above the last validation.
+func TestAPIMoo_InvalidBeatsBusy(t *testing.T) {
+	fillMooSlots(t)
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("text", strings.Repeat("x", 500)+strings.Repeat("\n", 64000))
+	_ = mw.WriteField("columns", "500")
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/moo", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	(&Module{columns: 40}).APIMoo(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", w.Code)
+	}
+}
+
+type blockingWriter struct {
+	*httptest.ResponseRecorder
+	writing, proceed chan struct{}
+}
+
+func (b *blockingWriter) Write(p []byte) (int, error) {
+	close(b.writing)
+	<-b.proceed
+	return b.ResponseRecorder.Write(p)
+}
+
+func TestAPIMoo_HoldsSlotThroughWrite(t *testing.T) {
+	w := &blockingWriter{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&Module{columns: 40}).APIMoo(w, httptest.NewRequest(http.MethodGet, "/api/moo?text=moo", nil))
+	}()
+
+	<-w.writing
+	if n := len(mooSlots); n != 1 {
+		t.Errorf("%d slots held during the write, want 1", n)
+	}
+	close(w.proceed)
+	<-done
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	if n := len(mooSlots); n != 0 {
+		t.Errorf("%d slots held after the response, want 0", n)
+	}
+}
+
+func TestPage_BusyRendersDefault(t *testing.T) {
+	m := &Module{columns: 40}
+	for len(pageSlots) < cap(pageSlots) {
+		pageSlots <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for len(pageSlots) > 0 {
+			<-pageSlots
+		}
+	})
+
+	w := httptest.NewRecorder()
+	m.Page()(w, httptest.NewRequest(http.MethodGet, "/?t=hi", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "&lt; hi &gt;") || !strings.Contains(body, "&lt; moo. &gt;") {
+		t.Errorf("page full: want the default balloon, not the query text")
+	}
+	if !strings.Contains(body, "\nhi</textarea>") {
+		t.Errorf("page full: the field lost the query text")
+	}
+
+	<-pageSlots
+	bw := &blockingWriter{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.Page()(bw, httptest.NewRequest(http.MethodGet, "/?t=hi", nil))
+	}()
+	<-bw.writing
+	if n := len(pageSlots); n != cap(pageSlots) {
+		t.Errorf("%d slots held during the write, want %d", n, cap(pageSlots))
+	}
+	close(bw.proceed)
+	<-done
+	if !strings.Contains(bw.Body.String(), "&lt; hi &gt;") {
+		t.Errorf("one slot free: want the query text rendered")
+	}
+	if n := len(pageSlots); n != cap(pageSlots)-1 {
+		t.Errorf("%d slots held after the page returned, want %d", n, cap(pageSlots)-1)
 	}
 }

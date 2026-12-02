@@ -153,6 +153,17 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Acquire after validation so a bad request gets its 400; release after
+	// the write so a slow reader holds its slot.
+	select {
+	case mooSlots <- struct{}{}:
+		defer func() { <-mooSlots }()
+	default:
+		w.Header().Set("Retry-After", "1")
+		writeJSONError(w, "busy, retry shortly", http.StatusServiceUnavailable)
+		return
+	}
+
 	output := cow.Render([]string{req.Text}, req.Cow, req.Mood, req.Action, req.Columns)
 	writeJSON(w, MooResponse{Output: fmt.Sprintf("```\n%s\n```", output)}, http.StatusOK)
 }
