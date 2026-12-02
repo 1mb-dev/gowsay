@@ -93,7 +93,7 @@ The first request issues the certificate; watch `journalctl -u caddy -f` while i
 scripts/verify-deploy.sh gowsay.1mb.dev vX.Y.Z
 ```
 
-It waits for the certificate and startup, then checks the TLS chain, the HTTP redirect and HSTS, `/health` (200, `say:enabled`, the stamped version), the page's canonical and balloon, every asset the page and manifest reference, `POST /api/moo`, the query cap (413 over 8 KiB), the unsigned `/say` 401, the 404, and, on the host, the unit's `MemoryMax`.
+It waits for the certificate and startup, then checks the TLS chain, the HTTP redirect and HSTS, `/health` (200, `say:enabled`, the stamped version), the page's canonical and balloon, every asset the page and manifest reference, `POST /api/moo`, the query cap (413 over 8 KiB), the balloon budget (400), the unsigned `/say` 401, the 404, and, on the host, the unit's `MemoryMax`.
 
 ## 7. Drills (once, on the host)
 
@@ -110,14 +110,18 @@ curl -s --limit-rate 2k -X POST -H 'Content-Type: application/json' \
 # Terminal 2, while it uploads: the response still completes.
 systemctl stop gowsay
 
-# containment: 16 parallel 60 KiB renders at columns=4; gowsay survives the
-# burst. Probe each other service on the host before and after, with its own
-# health URL.
+# containment: the budget rejects the amplification shape, and the largest
+# accepted render survives a burst. Probe each other service on the host
+# before and after, with its own health URL.
 curl -s -o /dev/null -w 'service: %{http_code}\n' https://SERVICE-HOST/health
-seq 16 | xargs -P16 -I{} curl -s -o /dev/null -X POST \
-  -H 'Content-Type: application/json' \
-  -d "{\"text\":\"$(head -c 60000 /dev/zero | tr '\0' a)\",\"columns\":4}" \
-  http://127.0.0.1:9000/api/moo
+systemctl show gowsay -p NRestarts --value
+{ head -c 500 /dev/zero | tr '\0' x; head -c 2000 /dev/zero | tr '\0' '\n'; } > /tmp/amp.txt
+curl -s -o /dev/null -w 'amp: %{http_code}\n' -F 'text=</tmp/amp.txt' -F columns=500 \
+  http://127.0.0.1:9000/api/moo   # 400
+{ head -c 28 /dev/zero | tr '\0' x; head -c 8191 /dev/zero | tr '\0' '\n'; } > /tmp/cap.txt
+seq 32 | xargs -P32 -I{} curl -s -o /dev/null -w '%{http_code}\n' -F 'text=</tmp/cap.txt' -F columns=500 \
+  http://127.0.0.1:9000/api/moo | sort | uniq -c   # 32 200
+systemctl show gowsay -p NRestarts --value   # unchanged
 curl -s -o /dev/null -w 'service: %{http_code}\n' https://SERVICE-HOST/health
 
 # rollback (vhost half): move the site file aside, validate, reload, confirm
