@@ -75,8 +75,8 @@ Request bodies and headers (the query included) are capped at 64 KiB. Query-stri
 {"error": "text parameter is required"}
 {"error": "columns must be at least 4 for text over 8192 bytes"}
 {"error": "text has 8193 lines; the limit is 8192: shorten the text"}
-{"error": "cow 'invalid' not found"}
-{"error": "mood 'invalid' not found"}
+{"error": "unknown cow: GET /api/cows lists them"}
+{"error": "unknown mood: GET /api/moods lists them"}
 ```
 
 ### Slack Command

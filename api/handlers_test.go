@@ -107,6 +107,25 @@ func TestAPIMoo(t *testing.T) {
 	}
 }
 
+// TestAPIMooDoesNotEchoNames: an unknown name in the error would come back
+// JSON-escaped at up to six bytes a character.
+func TestAPIMooDoesNotEchoNames(t *testing.T) {
+	m := NewModule()
+	for _, field := range []string{"cow", "mood"} {
+		body, err := json.Marshal(map[string]string{"text": "hi", field: strings.Repeat("<", 8192)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/api/moo", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		m.APIMoo(w, req)
+		if w.Code != http.StatusBadRequest || w.Body.Len() > 1024 {
+			t.Errorf("%s: status %d, %d bytes; want 400 under 1 KiB", field, w.Code, w.Body.Len())
+		}
+	}
+}
+
 func TestAPICows(t *testing.T) {
 	m := NewModule()
 	req := httptest.NewRequest("GET", "/api/cows", nil)
