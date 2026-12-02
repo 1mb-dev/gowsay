@@ -95,8 +95,9 @@
       }),
       signal: ctl.signal
     }).then(function (r) {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.json();
+      if (r.ok) return r.json();
+      if (r.status === 400) return r.json().then(function (e) { throw { said: e.error }; });
+      throw new Error(String(r.status));
     }).then(function (data) {
       if (my !== seq) return;
       var out = data.output;
@@ -106,7 +107,7 @@
       alertEl.textContent = "";
     }).catch(function (e) {
       if (e.name === "AbortError") return;
-      alertEl.textContent = "couldn't reach gowsay. type to retry.";
+      alertEl.textContent = e.said || "couldn't reach gowsay. type to retry.";
     });
   }
 
