@@ -128,6 +128,20 @@ curl -s -o /dev/null -w 'service: %{http_code}\n' https://SERVICE-HOST/health
 # the hostname refuses TLS, restore, reload. The service stays up.
 ```
 
+## Upgrade
+
+The unit and vhost change only when the release notes say so; otherwise an upgrade replaces the binary. Keep the running one for rollback; the `cmp` keeps it when a re-run installs the same build:
+
+```sh
+make production/deploy VERSION=vX.Y.Z
+rsync -av bin/linux_amd64/gowsay root@HOST:/tmp/gowsay
+ssh root@HOST 'cmp -s /tmp/gowsay /opt/gowsay.1mb.dev/gowsay || cp -p /opt/gowsay.1mb.dev/gowsay /opt/gowsay.1mb.dev/gowsay.prev'
+ssh root@HOST 'install -o root -g root -m 0755 /tmp/gowsay /opt/gowsay.1mb.dev/gowsay && systemctl restart gowsay'
+scripts/verify-deploy.sh gowsay.1mb.dev vX.Y.Z
+```
+
+Then watch as in "After the flip". If the verify or the watch fails, roll the binary back with `ssh root@HOST 'install -o root -g root -m 0755 /opt/gowsay.1mb.dev/gowsay.prev /opt/gowsay.1mb.dev/gowsay && systemctl restart gowsay'` and check it with that release's script: `git show vPREV:scripts/verify-deploy.sh > /tmp/verify-prev.sh && bash /tmp/verify-prev.sh gowsay.1mb.dev vPREV`.
+
 ## Rollback
 
 ```sh
