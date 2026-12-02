@@ -511,6 +511,23 @@ func TestPageAccessibilityText(t *testing.T) {
 	}
 }
 
+// TestPageAlertIsVisible: the page writes every error (a rejected message,
+// copy, share) to #alert; the sr class would hide them from sighted users.
+func TestPageAlertIsVisible(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/")
+
+	m := regexp.MustCompile(`<p id="alert" class="([^"]*)" role="alert">`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("page has no #alert with a class and the alert role")
+	}
+	for _, c := range strings.Fields(m[1]) {
+		if c == "sr" {
+			t.Errorf("#alert is screen-reader-only: class %q", m[1])
+		}
+	}
+}
+
 func TestPageArtCarriesNoLiveMarkup(t *testing.T) {
 	srv := newPageServer(t)
 	body := fetchPage(t, srv, srv.URL+"/?t=%3Cscript%3Ealert(1)%3C%2Fscript%3E")

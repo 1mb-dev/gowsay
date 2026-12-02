@@ -17,7 +17,7 @@
     action: think.getAttribute("aria-pressed") === "true" ? "think" : "say"
   };
   var lists = { cows: [state.cow], moods: [] };
-  var seq = 0, timer = null, ctl = null, composing = false;
+  var seq = 0, timer = null, ctl = null, composing = false, renderAlert = "";
   var pick = null;
 
   // The server renders the cap and the empty-state line; the client keeps no
@@ -104,10 +104,10 @@
       // The fence is stripped by position: the server emits exactly
       // "```\n" + output + "\n```" and nothing else.
       apply(out.indexOf("```\n") === 0 ? out.slice(4, -4) : out);
-      alertEl.textContent = "";
+      renderAlert = alertEl.textContent = "";
     }).catch(function (e) {
       if (e.name === "AbortError") return;
-      alertEl.textContent = e.said || "couldn't reach gowsay. type to retry.";
+      renderAlert = alertEl.textContent = e.said || "couldn't reach gowsay. type to retry.";
     });
   }
 
@@ -282,6 +282,8 @@
   $("copy").addEventListener("click", function () {
     var btn = $("copy");
     copy(art.textContent + "\n").then(function () {
+      // success clears any copy or share notice; the render's message stays
+      if (alertEl.textContent !== renderAlert) alertEl.textContent = renderAlert;
       say("copied");
       btn.textContent = "copied";
       btn.classList.add("done");
@@ -297,9 +299,11 @@
     if (state.mood) q.set("m", state.mood);
     if (state.action === "think") q.set("a", "think");
     var url = location.origin + location.pathname + (q.toString() ? "?" + q : "");
-    if (url.length > 2000) { alertEl.textContent = "message too long to link — copy the cow"; return; }
+    if (url.length > 2000) { alertEl.textContent = "message too long to link: copy the cow"; return; }
     copy(url).then(function () {
       history.replaceState(null, "", url);
+      // success clears any copy or share notice; the render's message stays
+      if (alertEl.textContent !== renderAlert) alertEl.textContent = renderAlert;
       say("link copied");
       btn.textContent = "link copied";
       btn.classList.add("done");
