@@ -74,6 +74,7 @@ func (m *Module) Page() http.HandlerFunc {
 		// The document echoes the request's text: no shared cache may carry it.
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 	}

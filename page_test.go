@@ -468,6 +468,35 @@ func TestHostileHostNeverReachesPage(t *testing.T) {
 	}
 }
 
+// TestPageRefusesFraming: the page carries a live input; no other origin may
+// frame it.
+func TestPageRefusesFraming(t *testing.T) {
+	srv := newPageServer(t)
+	resp, err := srv.Client().Get(srv.URL + "/")
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	_ = resp.Body.Close()
+	if csp := resp.Header.Get("Content-Security-Policy"); csp != "frame-ancestors 'none'" {
+		t.Errorf("page Content-Security-Policy = %q, want frame-ancestors 'none'", csp)
+	}
+}
+
+// TestJSONNosniff: every JSON response, errors included, pins its content type.
+func TestJSONNosniff(t *testing.T) {
+	srv := newPageServer(t)
+	for _, path := range []string{"/api/moo?text=moo", "/api/moo", "/api/cows", "/api/moods", "/health"} {
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if x := resp.Header.Get("X-Content-Type-Options"); x != "nosniff" {
+			t.Errorf("%s (%d) X-Content-Type-Options = %q, want nosniff", path, resp.StatusCode, x)
+		}
+	}
+}
+
 // TestPageEmitsCols: the sizing rule is the invariant the first paint and the
 // first keystroke share. The default page renders at 40 columns, and no art
 // line is wider than 44, so --cols is 44.
