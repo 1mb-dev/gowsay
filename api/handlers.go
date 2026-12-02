@@ -137,11 +137,11 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !cow.Exists(req.Cow) {
-		writeJSONError(w, fmt.Sprintf("cow '%s' not found", req.Cow), http.StatusBadRequest)
+		writeJSONError(w, "unknown cow: GET /api/cows lists them", http.StatusBadRequest)
 		return
 	}
 	if req.Mood != "" && !cow.MoodExists(req.Mood) {
-		writeJSONError(w, fmt.Sprintf("mood '%s' not found", req.Mood), http.StatusBadRequest)
+		writeJSONError(w, "unknown mood: GET /api/moods lists them", http.StatusBadRequest)
 		return
 	}
 	if req.Action != cow.ActionSay && req.Action != cow.ActionThink {

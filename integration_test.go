@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -284,4 +285,34 @@ func TestServerIntegration(t *testing.T) {
 			t.Error("Expected CORS headers in preflight response")
 		}
 	})
+}
+
+// TestServerCapsHeaders: the request line counts against the header cap, so an
+// oversized query never reaches a handler; the longest page link still does.
+func TestServerCapsHeaders(t *testing.T) {
+	t.Setenv("GOWSAY_COLUMNS", "")
+	t.Setenv("GOWSAY_PUBLIC_URL", "")
+	srv := httptest.NewUnstartedServer(nil)
+	srv.Config = newServer("", routes(api.NewModule()))
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	for _, tt := range []struct {
+		name, path string
+		want       int
+	}{
+		{"page link at the cap", "/?t=" + url.QueryEscape(strings.Repeat("\u00e9", 4096)), http.StatusOK},
+		{"oversized query", "/api/moo?text=a&cow=" + strings.Repeat("x", 128<<10), http.StatusRequestHeaderFieldsTooLarge},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, err := srv.Client().Get(srv.URL + tt.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != tt.want {
+				t.Errorf("status = %d, want %d", resp.StatusCode, tt.want)
+			}
+		})
+	}
 }
