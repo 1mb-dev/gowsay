@@ -54,7 +54,7 @@ The environment file (mode 600, owned `gowsay:gowsay`):
 ssh root@HOST 'umask 077 && printf "PORT=9000\nGOWSAY_COLUMNS=40\nGOWSAY_PUBLIC_URL=https://gowsay.1mb.dev\nGOMEMLIMIT=96MiB\nSLACK_SIGNING_SECRET=\n" | install -o gowsay -g gowsay -m 600 /dev/stdin /opt/gowsay.1mb.dev/env'
 ```
 
-`GOWSAY_PUBLIC_URL` is required: the proxy terminates TLS, so the process sees plain HTTP and would otherwise advertise `http://`. `GOMEMLIMIT` keeps the Go heap below the unit's `MemoryMax` instead of letting it ride into the throttle band.
+`GOWSAY_PUBLIC_URL` is required: without it the page omits its canonical link and share card. `GOMEMLIMIT` keeps the Go heap below the unit's `MemoryMax` instead of letting it ride into the throttle band.
 
 The unit:
 

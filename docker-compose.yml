@@ -13,6 +13,6 @@ services:
       # The Slack app signing secret. Empty means /say returns 401.
       - SLACK_SIGNING_SECRET=${SLACK_SIGNING_SECRET:-}
       - GOWSAY_COLUMNS=40
-      # The origin the page advertises. Set it when a proxy terminates TLS.
+      # The origin for the canonical link and share card; empty omits them.
       - GOWSAY_PUBLIC_URL=${GOWSAY_PUBLIC_URL:-}
     restart: unless-stopped

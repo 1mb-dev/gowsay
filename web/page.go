@@ -49,7 +49,7 @@ type PageData struct {
 	Mood    string
 	Action  string
 	Art     string
-	Origin  string // absolute origin, no trailing slash, for canonical and og:*
+	Origin  string // absolute origin, no trailing slash; empty omits canonical and og:*
 	Cap     int    // the input cap, so the client does not keep a copy
 	Default string // the empty-state line, so the client does not keep a copy
 

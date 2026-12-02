@@ -207,6 +207,9 @@ func runServer() {
 	} else {
 		slog.Info("/say auth", "mode", "slack-signature")
 	}
+	if !m.PublicURLSet() {
+		slog.Warn("page omits canonical and Open Graph tags: GOWSAY_PUBLIC_URL is unset or invalid")
+	}
 
 	mux := routes(m)
 

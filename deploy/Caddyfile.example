@@ -16,7 +16,7 @@ gowsay.1mb.dev {
 
 	encode gzip zstd
 
-	# The page sets no CSP yet; HSTS is the vhost's.
+	# The page sets its own frame-ancestors CSP; HSTS is the vhost's.
 	header Strict-Transport-Security "max-age=31536000"
 
 	log {

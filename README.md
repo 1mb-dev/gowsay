@@ -97,7 +97,7 @@ Request bodies and headers (the query included) are capped at 64 KiB. Query-stri
 - `PORT`: server port (default `9000`)
 - `SLACK_SIGNING_SECRET`: Slack signing secret; see [SECURITY.md](SECURITY.md)
 - `GOWSAY_COLUMNS`: wrap width, 1-500 (default `40`)
-- `GOWSAY_PUBLIC_URL`: absolute origin for the canonical link and Open Graph tags; set it when a proxy terminates TLS (default: the request's host and connection scheme)
+- `GOWSAY_PUBLIC_URL`: absolute origin for the canonical link and share card tags (unset omits them)
 
 ## Development
 

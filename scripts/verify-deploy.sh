@@ -56,7 +56,7 @@ esac
 
 # The page and its canonical.
 printf '%s' "$page" | grep -qF "rel=\"canonical\" href=\"${BASE}/\"" ||
-	fail "page canonical is not ${BASE}/"
+	fail "page canonical is not ${BASE}/ (is GOWSAY_PUBLIC_URL set?)"
 printf '%s' "$page" | grep -qF 'moo.' ||
 	fail "page does not show the default balloon"
 

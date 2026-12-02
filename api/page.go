@@ -2,8 +2,6 @@ package api
 
 import (
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/1mb-dev/gowsay/v3/cow"
@@ -12,45 +10,6 @@ import (
 
 // defaultText is the page's empty state: the cow says moo. before anyone types.
 const defaultText = "moo."
-
-// origin is the absolute origin this request was served under. A configured
-// GOWSAY_PUBLIC_URL wins; otherwise the request's own host and the connection's
-// scheme decide, so a self-hosted binary advertises itself. A TLS-terminating
-// proxy must set GOWSAY_PUBLIC_URL: X-Forwarded-* is client-supplied here and
-// is not trusted.
-func (m *Module) origin(r *http.Request) string {
-	if m.publicURL != "" {
-		return m.publicURL
-	}
-	host := r.Host
-	if !validHost(host) {
-		host = "localhost"
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + host
-}
-
-// validHost reports whether host round-trips through url.Parse as a bare
-// authority (no userinfo or path) whose port, if any, is 1-65535; an empty
-// port (`host:`) is kept. It is not a DNS-name or IP check: `a'b` and `::1`
-// pass.
-func validHost(host string) bool {
-	if host == "" || len(host) > 255 {
-		return false
-	}
-	u, err := url.Parse("http://" + host + "/")
-	if err != nil || u.Host != host || u.Path != "/" || u.User != nil {
-		return false
-	}
-	if p := u.Port(); p != "" {
-		n, err := strconv.Atoi(p)
-		return err == nil && n >= 1 && n <= 65535
-	}
-	return true
-}
 
 // Page serves the server-rendered document.
 //
@@ -110,7 +69,7 @@ func (m *Module) Page() http.HandlerFunc {
 			Mood:    mood,
 			Action:  action,
 			Art:     cow.Render([]string{said}, cowName, mood, action, columns),
-			Origin:  m.origin(r),
+			Origin:  m.publicURL,
 			Cap:     maxInputBytes,
 			Default: defaultText,
 		})
@@ -120,10 +79,10 @@ func (m *Module) Page() http.HandlerFunc {
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// The document echoes the request's text and, without a configured
-		// origin, its host: no shared cache may carry it across a host.
+		// The document echoes the request's text: no shared cache may carry it.
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 	}
