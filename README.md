@@ -69,7 +69,7 @@ Parameters: `text` (required), `cow` (default `default`, or `random`), `mood` (o
 
 `/api/cows` returns `{"cows":[...]}` and `/api/moods` returns `{"moods":[...]}`. The `output` field is wrapped in Markdown code fences for Slack.
 
-Request bodies and headers (the query included) are capped at 64 KiB. Query-string `text` is capped at 8 KiB; larger text goes in a POST body. A text over 8 KiB needs `columns` of at least 4. A rendered balloon holds at most 8,192 lines and 262,144 cells (lines times the widest line plus 4); past either limit the request is a 400 that names it.
+Request bodies and headers (the query included) are capped at 64 KiB. Query-string `text` is capped at 8 KiB; larger text goes in a POST body. A text over 8 KiB needs `columns` of at least 4. A rendered balloon holds at most 8,192 lines and 262,144 cells (lines times the widest line plus 4); past either limit the request is a 400 that names it. When too many renders are in flight, `/api/moo` answers 503 with `Retry-After: 1`.
 
 ```json
 {"error": "text parameter is required"}
@@ -77,6 +77,7 @@ Request bodies and headers (the query included) are capped at 64 KiB. Query-stri
 {"error": "text has 8193 lines; the limit is 8192: shorten the text"}
 {"error": "unknown cow: GET /api/cows lists them"}
 {"error": "unknown mood: GET /api/moods lists them"}
+{"error": "busy, retry shortly"}
 ```
 
 ### Slack Command

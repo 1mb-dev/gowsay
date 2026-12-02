@@ -37,7 +37,12 @@ const (
 const (
 	defaultCow          = "default"
 	maxRequestBodyBytes = 64 << 10
+	maxConcurrentMoo    = 32
 )
+
+// mooSlots caps concurrent /api/moo renders per process. Package-level so the
+// zero Module works: a nil channel is never ready and would refuse every render.
+var mooSlots = make(chan struct{}, maxConcurrentMoo)
 
 // Module holds handler dependencies
 type Module struct {
