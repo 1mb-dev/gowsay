@@ -109,7 +109,7 @@ func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	text := r.PostFormValue(fieldText)
+	text := normalizeText(r.PostFormValue(fieldText))
 	if strings.TrimSpace(text) == "" {
 		m.motd(w)
 		return

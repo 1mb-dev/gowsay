@@ -65,7 +65,7 @@ curl http://localhost:9000/api/moods
 curl http://localhost:9000/health
 ```
 
-Parameters: `text` (required), `cow` (default `default`, or `random`), `mood` (optional, or `random`), `action` (`say` or `think`), `columns` (1-500, default 40).
+Parameters: `text` (required), `cow` (default `default`, or `random`), `mood` (optional, or `random`), `action` (`say` or `think`), `columns` (1-500, default 40). `text` keeps tab and newline, CR and CRLF become newline, and other control characters are dropped.
 
 `/api/cows` returns `{"cows":[...]}` and `/api/moods` returns `{"moods":[...]}`. The `output` field is wrapped in Markdown code fences for Slack.
 

@@ -75,6 +75,7 @@ func TestAPIMooNormalizesText(t *testing.T) {
 		{"mixed", "a\r\nb\rc", "a\nb\nc"},
 		{"already lf", "a\nb", "a\nb"},
 		{"invalid utf8", "a\xffb", "a�b"},
+		{"esc dropped", "a\x1bb", "ab"},
 	}
 
 	for _, tt := range tests {
@@ -189,6 +190,30 @@ func BenchmarkAPIMooLargeBody(b *testing.B) {
 				if w.Code != http.StatusOK {
 					b.Fatalf("status = %d, want 200: %s", w.Code, w.Body)
 				}
+			}
+		})
+	}
+}
+
+// TestNormalizeTextDropsControls: control characters in copied art act as
+// keystrokes; tab and newline are text, and format characters (ZWJ, ZWSP) are
+// not controls.
+func TestNormalizeTextDropsControls(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"esc", "a\x1b[31mb", "a[31mb"},
+		{"bel bs nul", "a\x07\x08\x00b", "ab"},
+		{"del", "a\x7fb", "ab"},
+		{"c1", "a\u0085\u009bb", "ab"},
+		{"tab and newline kept", "a\tb\nc", "a\tb\nc"},
+		{"crlf and cr folded", "a\r\nb\rc", "a\nb\nc"},
+		{"zwj emoji kept", "👩\u200d💻", "👩\u200d💻"},
+		{"zwsp kept", "a\u200bb", "a\u200bb"},
+		{"invalid utf8", "a\xffb", "a\uFFFDb"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := normalizeText(tt.in); got != tt.want {
+				t.Errorf("normalizeText(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
 	}
