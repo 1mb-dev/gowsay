@@ -184,6 +184,20 @@ func TestPageServerRendersCow(t *testing.T) {
 	}
 }
 
+// TestPageDropsControlCharacters: a shared link's control bytes would reach
+// the art the copy button puts on the clipboard.
+func TestPageDropsControlCharacters(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/?t=a%1Bb%07")
+	if strings.ContainsAny(body, "\x1b\x07") {
+		t.Error("page carries a control character from the link")
+	}
+	want := escapeArt(cow.Render([]string{"ab"}, "default", "", cow.ActionSay, 40))
+	if got := artOf(t, body); got != want {
+		t.Errorf("art is not the render of the text without its controls")
+	}
+}
+
 // TestPageClampsText: the URL is attacker-shaped and the renderer is not free,
 // so the page truncates on a rune boundary before rendering. The field shows
 // exactly what was rendered.

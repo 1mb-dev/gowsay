@@ -259,6 +259,27 @@ func TestModule_GowsayFenceCannotBreakOut(t *testing.T) {
 	}
 }
 
+// TestModule_GowsayDropsControlCharacters: a workspace member's art reaches
+// other members' clipboards, so /say normalises text as /api/moo does.
+func TestModule_GowsayDropsControlCharacters(t *testing.T) {
+	body := []byte("text=hi%1Bthere%08")
+	req := newSignedRequest(t, "/say", body, time.Now())
+	w := httptest.NewRecorder()
+
+	newSignedModule().Gowsay(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+	resp := decodeSlackResponse(t, w)
+	if strings.ContainsAny(resp.Text, "\x1b\x08") {
+		t.Errorf("response carries a control character: %q", resp.Text)
+	}
+	if !strings.Contains(resp.Text, "hithere") {
+		t.Errorf("response lost the text around the controls: %q", resp.Text)
+	}
+}
+
 func TestFormatSlackCode(t *testing.T) {
 	tests := []struct {
 		name  string
