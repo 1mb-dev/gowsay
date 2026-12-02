@@ -247,7 +247,8 @@
     } else if (e.key === "Tab") closePicker(false);
   });
   picker.addEventListener("focusout", function (e) {
-    if (pick && e.relatedTarget && !picker.contains(e.relatedTarget)) closePicker(false);
+    if (pick && e.relatedTarget && !picker.contains(e.relatedTarget) &&
+        e.relatedTarget !== pick.trigger) closePicker(false);
   });
   addEventListener("pointerdown", function (e) {
     if (pick && !picker.contains(e.target) && !pick.trigger.contains(e.target)) closePicker(false);
