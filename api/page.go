@@ -88,10 +88,18 @@ func (m *Module) Page() http.HandlerFunc {
 		if strings.TrimSpace(said) == "" {
 			said = defaultText
 		}
-		// A shared link can ask for a balloon past the limits; it renders
-		// defaultText instead of an error page.
-		if balloonError(said, columns) != "" {
-			said = defaultText
+		if said != defaultText {
+			select {
+			case pageSlots <- struct{}{}:
+				defer func() { <-pageSlots }()
+				// A shared link can ask for a balloon past the limits; it
+				// renders defaultText instead of an error page.
+				if balloonError(said, columns) != "" {
+					said = defaultText
+				}
+			default:
+				said = defaultText
+			}
 		}
 
 		body, err := web.Page(web.PageData{

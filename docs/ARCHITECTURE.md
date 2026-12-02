@@ -113,4 +113,4 @@ Add to `cow/moods.go` - update `moods` map and `moodNames` slice.
 ## Performance
 
 - A typical render is a few microseconds (benchmarks in [TECHNICAL_BLOG.md](TECHNICAL_BLOG.md)).
-- Renders are stateless, so concurrent renders share nothing. `/say` keeps a per-reason rejection limiter.
+- Renders are stateless. Per process, `/api/moo` runs at most 32 renders at once and answers 503 past that; the page renders at most 32 query texts at once and shows its default text past that. `/say` keeps a per-reason rejection limiter.

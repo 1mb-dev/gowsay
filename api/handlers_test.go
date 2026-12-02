@@ -655,3 +655,48 @@ func TestAPIMoo_HoldsSlotThroughWrite(t *testing.T) {
 		t.Errorf("%d slots held after the response, want 0", n)
 	}
 }
+
+func TestPage_BusyRendersDefault(t *testing.T) {
+	m := &Module{columns: 40}
+	for len(pageSlots) < cap(pageSlots) {
+		pageSlots <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for len(pageSlots) > 0 {
+			<-pageSlots
+		}
+	})
+
+	w := httptest.NewRecorder()
+	m.Page()(w, httptest.NewRequest(http.MethodGet, "/?t=hi", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "&lt; hi &gt;") || !strings.Contains(body, "&lt; moo. &gt;") {
+		t.Errorf("page full: want the default balloon, not the query text")
+	}
+	if !strings.Contains(body, "\nhi</textarea>") {
+		t.Errorf("page full: the field lost the query text")
+	}
+
+	<-pageSlots
+	bw := &blockingWriter{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.Page()(bw, httptest.NewRequest(http.MethodGet, "/?t=hi", nil))
+	}()
+	<-bw.writing
+	if n := len(pageSlots); n != cap(pageSlots) {
+		t.Errorf("%d slots held during the write, want %d", n, cap(pageSlots))
+	}
+	close(bw.proceed)
+	<-done
+	if !strings.Contains(bw.Body.String(), "&lt; hi &gt;") {
+		t.Errorf("one slot free: want the query text rendered")
+	}
+	if n := len(pageSlots); n != cap(pageSlots)-1 {
+		t.Errorf("%d slots held after the page returned, want %d", n, cap(pageSlots)-1)
+	}
+}

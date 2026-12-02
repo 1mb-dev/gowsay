@@ -44,6 +44,10 @@ const (
 // zero Module works: a nil channel is never ready and would refuse every render.
 var mooSlots = make(chan struct{}, maxConcurrentMoo)
 
+// pageSlots caps concurrent page renders of query text. When full, the page
+// renders defaultText, whose cost is fixed.
+var pageSlots = make(chan struct{}, maxConcurrentMoo)
+
 // Module holds handler dependencies
 type Module struct {
 	signingSecret string
