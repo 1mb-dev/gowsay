@@ -93,7 +93,7 @@ The first request issues the certificate; watch `journalctl -u caddy -f` while i
 scripts/verify-deploy.sh gowsay.1mb.dev vX.Y.Z
 ```
 
-It waits for the certificate and startup, then checks the TLS chain, the HTTP redirect and HSTS, `/health` (200, `say:enabled`, the stamped version), the page's canonical and balloon, every asset the page and manifest reference, `POST /api/moo`, the query cap (413 over 8 KiB), the balloon budget (400), the unsigned `/say` 401, the 404, and, on the host, the unit's `MemoryMax`.
+It waits for the certificate and startup, then checks the TLS chain, the HTTP redirect and HSTS, `/health` (200, `say:enabled`, the stamped version), the page's canonical and balloon, every asset the page and manifest reference, `POST /api/moo`, the query cap (413 over 8 KiB), the balloon budget (400), the header cap (431), the unsigned `/say` 401, the 404, and, on the host, the unit's `MemoryMax`.
 
 ## 7. Drills (once, on the host)
 

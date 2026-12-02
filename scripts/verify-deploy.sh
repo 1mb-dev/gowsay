@@ -129,6 +129,11 @@ case "$out" in
 *) fail "POST /api/moo with a 500-wide line over 800 lines returned ${out##*$'\n'}, expected 400 naming the cell limit" ;;
 esac
 
+# HTTP/1.1: over HTTP/2 curl refuses to send a header block this large.
+long=$(head -c 131072 /dev/zero | tr '\0' x)
+code=$(curl -sS --http1.1 -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/api/moo?text=a&cow=${long}" || true)
+[ "$code" = 431 ] || fail "GET /api/moo with a 128 KiB query returned ${code}, expected 431 (header cap)"
+
 code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/say" || true)
 [ "$code" = 401 ] || fail "unsigned POST /say returned ${code}, expected 401"
 

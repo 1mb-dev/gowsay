@@ -219,13 +219,7 @@ func runServer() {
 		port = "9000"
 	}
 
-	server := &http.Server{
-		Addr:         ":" + port,
-		Handler:      mux,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
-	}
+	server := newServer(":"+port, mux)
 
 	// Channel to listen for interrupt signals
 	stop := make(chan os.Signal, 1)
@@ -254,6 +248,19 @@ func runServer() {
 	}
 
 	slog.Info("server stopped")
+}
+
+// newServer caps the request line and headers at 64 KiB; Go's default is
+// 1 MiB. A page message (8 KiB) percent-encodes to at most 24 KiB.
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:           addr,
+		Handler:        h,
+		ReadTimeout:    15 * time.Second,
+		WriteTimeout:   15 * time.Second,
+		IdleTimeout:    60 * time.Second,
+		MaxHeaderBytes: 64 << 10,
+	}
 }
 
 // The one route table: the server serves it and tests register it, so the two
