@@ -72,7 +72,7 @@ All configuration is environment variables; see [the README](../README.md#config
 
 ## Deployment
 
-A statically linked binary (~9.5-9.8 MB stripped) builds for Linux, macOS and Windows. Docker uses a `golang:1.24-alpine` build stage and a `scratch` final image. The runbook, host model, drills and rollback are in [DEPLOYMENT.md](DEPLOYMENT.md).
+A statically linked binary (~9.5-9.8 MB stripped) builds for Linux, macOS and Windows. Docker uses a `golang:1-alpine` build stage and a `scratch` final image. The runbook, host model, drills and rollback are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Testing Strategy
 

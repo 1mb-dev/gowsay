@@ -1,8 +1,5 @@
 # Build stage
-FROM golang:1.24-alpine AS builder
-
-# Install build dependencies
-RUN apk add --no-cache git
+FROM golang:1-alpine AS builder
 
 # Set working directory
 WORKDIR /build
@@ -21,9 +18,6 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 
 # Final stage
 FROM scratch
-
-# Copy CA certificates for HTTPS (if needed in future)
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 
 # Copy binary from builder
 COPY --from=builder /build/gowsay /gowsay
