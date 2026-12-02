@@ -513,6 +513,46 @@ func assertBalloon(t *testing.T, out string, columns int) {
 	}
 }
 
+// TestMeasure checks Measure against a table and against the balloon Render
+// draws: the top border is width+3 cells, and the content rows sit between the
+// borders.
+func TestMeasure(t *testing.T) {
+	tests := []struct {
+		name      string
+		text      string
+		columns   int
+		wantLines int
+		wantWidth int
+	}{
+		{"blank lines count", "xxxxxxxxxx\n\n\n", 40, 4, 10},
+		{"words wrap", "aaaa bbbb cccc", 4, 3, 4},
+		{"wide runes", "日本語", 4, 2, 4},
+		{"long token", strings.Repeat("x", 12), 5, 3, 5},
+		{"tab expands", "a\tb", 40, 1, 10},
+		{"columns clamp", strings.Repeat("x", 600), 1000, 2, 500},
+		{"empty string", "", 40, 1, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lines, width := Measure([]string{tt.text}, tt.columns)
+			if lines != tt.wantLines || width != tt.wantWidth {
+				t.Errorf("Measure = %d, %d; want %d, %d", lines, width, tt.wantLines, tt.wantWidth)
+			}
+			drawn := balloonLines(Render([]string{tt.text}, "default", "", ActionSay, tt.columns))
+			if got := len(drawn) - 2; got != lines {
+				t.Errorf("Render drew %d lines, Measure says %d", got, lines)
+			}
+			if got := runewidth.StringWidth(drawn[0]) - 3; got != width {
+				t.Errorf("Render drew width %d, Measure says %d", got, width)
+			}
+		})
+	}
+
+	if lines, width := Measure(nil, 40); lines != 0 || width != 0 {
+		t.Errorf("Measure(nil) = %d, %d; want 0, 0", lines, width)
+	}
+}
+
 func TestRenderBalloonWidths(t *testing.T) {
 	tests := []struct {
 		name    string
