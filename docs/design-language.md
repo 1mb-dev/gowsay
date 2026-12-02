@@ -174,7 +174,7 @@ What it may not say: "Add to Slack", "works with Slack", "coming soon", or any i
 | 2026-12-01 | One column count, computed by the server | Breakpoints rewrapped 40 → 30 on the first keystroke at 400 px, a ~30 % rescale; cost ~13.7 px art at 400 px. |
 | 2026-12-01 | Listbox stays open and anchored | Closing on pick made a mode; an index cost 142 px and an unanchored popup moved up to 147 px. |
 
-Each row is the shipped choice; the alternative named in its Why is what a later change reopens.
+Each row is the shipped choice.
 
 ## Where this lives
 
