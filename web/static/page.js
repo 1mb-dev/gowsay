@@ -17,7 +17,7 @@
     action: think.getAttribute("aria-pressed") === "true" ? "think" : "say"
   };
   var lists = { cows: [state.cow], moods: [] };
-  var seq = 0, timer = null, ctl = null, composing = false;
+  var seq = 0, timer = null, ctl = null, composing = false, renderAlert = "";
   var pick = null;
 
   // The server renders the cap and the empty-state line; the client keeps no
@@ -95,18 +95,19 @@
       }),
       signal: ctl.signal
     }).then(function (r) {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.json();
+      if (r.ok) return r.json();
+      if (r.status === 400) return r.json().then(function (e) { throw { said: e.error }; });
+      throw new Error(String(r.status));
     }).then(function (data) {
       if (my !== seq) return;
       var out = data.output;
       // The fence is stripped by position: the server emits exactly
       // "```\n" + output + "\n```" and nothing else.
       apply(out.indexOf("```\n") === 0 ? out.slice(4, -4) : out);
-      alertEl.textContent = "";
+      renderAlert = alertEl.textContent = "";
     }).catch(function (e) {
       if (e.name === "AbortError") return;
-      alertEl.textContent = "couldn't reach gowsay. type to retry.";
+      renderAlert = alertEl.textContent = e.said || "couldn't reach gowsay. type to retry.";
     });
   }
 
@@ -247,7 +248,8 @@
     } else if (e.key === "Tab") closePicker(false);
   });
   picker.addEventListener("focusout", function (e) {
-    if (pick && e.relatedTarget && !picker.contains(e.relatedTarget)) closePicker(false);
+    if (pick && e.relatedTarget && !picker.contains(e.relatedTarget) &&
+        e.relatedTarget !== pick.trigger) closePicker(false);
   });
   addEventListener("pointerdown", function (e) {
     if (pick && !picker.contains(e.target) && !pick.trigger.contains(e.target)) closePicker(false);
@@ -266,12 +268,7 @@
   msg.addEventListener("input", function () {
     autoGrow();
     if (composing) return;
-    if (CAP && encoder.encode(msg.value).length > CAP) {
-      clearTimeout(timer);
-      capnote.hidden = false;
-      return;
-    }
-    capnote.hidden = true;
+    capnote.hidden = !CAP || encoder.encode(msg.value).length <= CAP;
     schedule();
   });
 
@@ -285,6 +282,8 @@
   $("copy").addEventListener("click", function () {
     var btn = $("copy");
     copy(art.textContent + "\n").then(function () {
+      // success clears any copy or share notice; the render's message stays
+      if (alertEl.textContent !== renderAlert) alertEl.textContent = renderAlert;
       say("copied");
       btn.textContent = "copied";
       btn.classList.add("done");
@@ -300,9 +299,11 @@
     if (state.mood) q.set("m", state.mood);
     if (state.action === "think") q.set("a", "think");
     var url = location.origin + location.pathname + (q.toString() ? "?" + q : "");
-    if (url.length > 2000) { alertEl.textContent = "message too long to link — copy the cow"; return; }
+    if (url.length > 2000) { alertEl.textContent = "message too long to link: copy the cow"; return; }
     copy(url).then(function () {
       history.replaceState(null, "", url);
+      // success clears any copy or share notice; the render's message stays
+      if (alertEl.textContent !== renderAlert) alertEl.textContent = renderAlert;
       say("link copied");
       btn.textContent = "link copied";
       btn.classList.add("done");

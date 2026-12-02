@@ -24,7 +24,7 @@ When deploying gowsay:
 
 ## Known Limitations
 
-- Slack responses strip backtick runs from user text and entity-encode `&`, `<`, `>` so a message cannot close the code fence. Deployment checks that `/say` rejects an unsigned request with 401; a signed round-trip is a manual check.
+- Slack responses replace each three-backtick sequence with apostrophes in user text and entity-encode `&`, `<`, `>` so a message cannot close the code fence. Deployment checks that `/say` rejects an unsigned request with 401; a signed round-trip is a manual check.
 
 ## Dependencies
 

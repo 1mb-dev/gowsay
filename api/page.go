@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/1mb-dev/gowsay/v3/cow"
@@ -32,16 +33,23 @@ func (m *Module) origin(r *http.Request) string {
 	return scheme + "://" + host
 }
 
-// validHost reports whether host is a structurally valid URL authority: a DNS
-// name, IPv4 address or bracketed IPv6, with an optional port. The stdlib parse
-// rejects what a character allowlist cannot see — invalid ports, unterminated
-// brackets.
+// validHost reports whether host round-trips through url.Parse as a bare
+// authority (no userinfo or path) whose port, if any, is 1-65535; an empty
+// port (`host:`) is kept. It is not a DNS-name or IP check: `a'b` and `::1`
+// pass.
 func validHost(host string) bool {
 	if host == "" || len(host) > 255 {
 		return false
 	}
 	u, err := url.Parse("http://" + host + "/")
-	return err == nil && u.Host == host && u.Path == "/" && u.User == nil
+	if err != nil || u.Host != host || u.Path != "/" || u.User != nil {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		return err == nil && n >= 1 && n <= 65535
+	}
+	return true
 }
 
 // Page serves the server-rendered document.

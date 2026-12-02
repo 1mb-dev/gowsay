@@ -222,7 +222,7 @@ func TestPageClampsText(t *testing.T) {
 			if got := artOf(t, body); got != want {
 				t.Errorf("art is not the render of the truncated text")
 			}
-			if !strings.Contains(body, ">"+tt.want+"</textarea>") {
+			if !strings.Contains(body, ">\n"+tt.want+"</textarea>") {
 				t.Error("the field does not carry the truncated text")
 			}
 		})
@@ -442,6 +442,7 @@ func TestBadHostFallsBack(t *testing.T) {
 		{"not a host", "http://localhost/"},
 		{"a:b:c", "http://localhost/"},
 		{"[::1", "http://localhost/"},
+		{"example.com:99999", "http://localhost/"},
 		{"127.0.0.1:9106", "http://127.0.0.1:9106/"},
 		{"[::1]:8080", "http://[::1]:8080/"},
 	} {
@@ -552,6 +553,23 @@ func TestPageAccessibilityText(t *testing.T) {
 	}
 }
 
+// TestPageAlertIsVisible: the page writes every error (a rejected message,
+// copy, share) to #alert; the sr class would hide them from sighted users.
+func TestPageAlertIsVisible(t *testing.T) {
+	srv := newPageServer(t)
+	body := fetchPage(t, srv, srv.URL+"/")
+
+	m := regexp.MustCompile(`<p id="alert" class="([^"]*)" role="alert">`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("page has no #alert with a class and the alert role")
+	}
+	for _, c := range strings.Fields(m[1]) {
+		if c == "sr" {
+			t.Errorf("#alert is screen-reader-only: class %q", m[1])
+		}
+	}
+}
+
 func TestPageArtCarriesNoLiveMarkup(t *testing.T) {
 	srv := newPageServer(t)
 	body := fetchPage(t, srv, srv.URL+"/?t=%3Cscript%3Ealert(1)%3C%2Fscript%3E")
@@ -571,5 +589,24 @@ func TestPageArtCarriesNoLiveMarkup(t *testing.T) {
 	}
 	if n := strings.Count(body, "</script>"); n != 1 {
 		t.Errorf("document has %d </script> elements, want 1", n)
+	}
+}
+
+// TestPageKeepsLeadingNewline: the HTML parser drops one newline directly
+// after a <textarea> start tag, so the template emits one there and a link's
+// own leading newline survives into the field.
+func TestPageKeepsLeadingNewline(t *testing.T) {
+	srv := newPageServer(t)
+	tests := []struct{ query, want string }{
+		{"%0Afoo", "autocomplete=\"off\">\n\nfoo</textarea>"},
+		{"foo", "autocomplete=\"off\">\nfoo</textarea>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			body := fetchPage(t, srv, srv.URL+"/?t="+tt.query)
+			if !strings.Contains(body, tt.want) {
+				t.Errorf("field does not hold %q", tt.want)
+			}
+		})
 	}
 }

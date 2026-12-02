@@ -59,7 +59,8 @@ textarea {
   font-size: clamp(1rem, .9rem + .25vw, 1.125rem); line-height: 1.4;
   resize: none; overflow-y: auto; caret-color: var(--ink); height: 1.9em;
 }
-.capnote { font-size: 13px; color: var(--ink); margin: var(--s2) 0 0; }
+.capnote, .alert { font-size: 13px; color: var(--ink); margin: var(--s2) 0 0; }
+.alert:empty { margin: 0; }
 
 .controls {
   display: flex; flex-wrap: wrap; align-items: center;
