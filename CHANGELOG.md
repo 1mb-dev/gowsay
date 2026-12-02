@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2] - 2026-12-02
+
+### Added
+- `docs/DEPLOYMENT.md` covers upgrading with a binary rollback; `scripts/verify-deploy.sh` checks the balloon budget and the header cap.
+
+### Fixed
+- Slack replies keep the balloon's right border when the message holds three backticks.
+- The page keeps a shared link's leading newline in the text field.
+- The page renders the truncated message after an edit past the 8 KiB cap.
+- Pressing an open cow or mood list's trigger again closes the list.
+- The page shows the server's reason for a rejected message, and copy or share failures, on screen instead of only to screen readers.
+- Without `GOWSAY_PUBLIC_URL`, a request Host with a port outside 1-65535 no longer becomes the page's canonical origin.
+
+### Security
+- `/api/moo` and the page cap a rendered balloon at 8,192 lines and 262,144 cells; past either, `/api/moo` returns 400 naming the limit and a shared link renders "moo." instead.
+- Request headers, the query included, are capped at 64 KiB; larger requests get 431.
+- `/api/moo` no longer echoes an unknown cow or mood name; the errors read `unknown cow: GET /api/cows lists them` and `unknown mood: GET /api/moods lists them`.
+- On `/api/moo`, the page and `/say`, message text drops control characters other than tab and newline.
+
 ## [3.0.1] - 2026-12-01
 
 ### Fixed
