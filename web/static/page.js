@@ -266,12 +266,7 @@
   msg.addEventListener("input", function () {
     autoGrow();
     if (composing) return;
-    if (CAP && encoder.encode(msg.value).length > CAP) {
-      clearTimeout(timer);
-      capnote.hidden = false;
-      return;
-    }
-    capnote.hidden = true;
+    capnote.hidden = !CAP || encoder.encode(msg.value).length <= CAP;
     schedule();
   });
 
