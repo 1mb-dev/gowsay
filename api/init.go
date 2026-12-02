@@ -207,11 +207,12 @@ func (m *Module) reject(w http.ResponseWriter, reason string) {
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
 
-// formatSlackCode renders Slack's fenced code block. Backtick runs are removed
-// so user text cannot close the fence, and &<> are entity-encoded because Slack
-// treats them as control characters.
+// formatSlackCode renders Slack's fenced code block. Each three-backtick
+// sequence becomes three apostrophes, so user text cannot close the fence and
+// the balloon keeps its width; &<> are entity-encoded because Slack treats them
+// as control characters.
 func formatSlackCode(output string) string {
-	output = strings.ReplaceAll(output, "```", " ")
+	output = strings.ReplaceAll(output, "```", "'''")
 	output = strings.ReplaceAll(output, "&", "&amp;")
 	output = strings.ReplaceAll(output, "<", "&lt;")
 	output = strings.ReplaceAll(output, ">", "&gt;")

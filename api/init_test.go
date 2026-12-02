@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"html"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/1mb-dev/gowsay/v3/cow"
+	runewidth "github.com/mattn/go-runewidth"
 )
 
 const testSecret = "test-secret"
@@ -271,9 +275,9 @@ func TestFormatSlackCode(t *testing.T) {
 			want:  "```\nhello\n```",
 		},
 		{
-			name:  "backtick runs are removed",
+			name:  "backtick runs become apostrophes",
 			input: "a ```b``` c",
-			want:  "```\na  b  c\n```",
+			want:  "```\na '''b''' c\n```",
 		},
 		{
 			name:  "entities are encoded ampersand first",
@@ -285,6 +289,30 @@ func TestFormatSlackCode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := formatSlackCode(tt.input); got != tt.want {
 				t.Errorf("formatSlackCode(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestFormatSlackCodeKeepsBalloonWidth: the fence escape runs after the cow is
+// drawn, so it must keep every balloon row as wide as the border.
+func TestFormatSlackCodeKeepsBalloonWidth(t *testing.T) {
+	for _, text := range []string{"```", "a```b", "``````", "x```"} {
+		t.Run(text, func(t *testing.T) {
+			got := formatSlackCode(cow.Render([]string{text}, "default", "", cow.ActionSay, 40))
+			if n := strings.Count(got, "```"); n != 2 {
+				t.Fatalf("output holds %d fences, want 2: %q", n, got)
+			}
+			art := html.UnescapeString(strings.TrimSuffix(strings.TrimPrefix(got, "```\n"), "\n```"))
+			lines := strings.Split(art, "\n")
+			border := runewidth.StringWidth(lines[0])
+			for _, line := range lines[1:] {
+				if strings.Trim(strings.TrimSpace(line), "-") == "" {
+					break
+				}
+				if w := runewidth.StringWidth(line); w != border+1 {
+					t.Errorf("balloon row %q is %d cells, want %d", line, w, border+1)
+				}
 			}
 		})
 	}
