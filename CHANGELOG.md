@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.3] - 2026-12-02
+
+### Changed
+- The page takes its origin only from `GOWSAY_PUBLIC_URL`; without it the page omits its canonical link and share card tags instead of using the request Host, and `serve` logs a warning.
+- The Docker image builds on `golang:1-alpine` and no longer carries CA certificates; the compose service runs read-only with every capability dropped and `no-new-privileges`.
+- CI runs on `main` daily and on demand.
+
+### Security
+- `/api/moo` renders and the page's renders of query text are each capped at 32 at once per process: past that, `/api/moo` answers 503 with `Retry-After: 1` (readable cross-origin) and a shared link renders the page's default text.
+- The page sends `Content-Security-Policy: frame-ancestors 'none'`, and JSON responses send `X-Content-Type-Options: nosniff`.
+
 ## [3.0.2] - 2026-12-02
 
 ### Added
