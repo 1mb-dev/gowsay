@@ -56,6 +56,18 @@ func Render(text []string, cowName, mood, action string, columns int) string {
 	return fmt.Sprintf("%s%s", balloon, cow)
 }
 
+// Measure reports the balloon Render would draw for text at columns: its line
+// count and the width of its widest line, in cells. A nil or empty slice
+// measures 0, 0, where Render substitutes a random message; an empty string
+// is one empty line.
+func Measure(text []string, columns int) (lines, width int) {
+	inputs := wrapText(text, ClampColumns(columns))
+	if len(inputs) == 0 {
+		return 0, 0
+	}
+	return len(inputs), maxWidth(inputs)
+}
+
 // newFace creates a face with the specified cow and mood
 func newFace(cowName, moodName string) *Face {
 	face := &Face{

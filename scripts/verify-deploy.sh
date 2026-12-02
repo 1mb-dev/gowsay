@@ -119,6 +119,16 @@ code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --get \
 	--data-urlencode "text=${big}" "$BASE/api/moo" || true)
 [ "$code" = 413 ] || fail "GET /api/moo with 8 KiB+1 of text returned ${code}, expected 413"
 
+# The balloon budget: one 500-wide line over 800 lines (403,704 cells). The
+# newlines go in as JSON escapes; a command substitution would strip real ones.
+amp="{\"text\":\"$(head -c 500 /dev/zero | tr '\0' x)$(printf '\\n%.0s' $(seq 800))\",\"columns\":500}"
+out=$(curl -sS -w '\n%{http_code}' --max-time 10 -X POST \
+	-H 'Content-Type: application/json' --data-binary "$amp" "$BASE/api/moo" || true)
+case "$out" in
+*"cells in all"*$'\n'400) ;;
+*) fail "POST /api/moo with a 500-wide line over 800 lines returned ${out##*$'\n'}, expected 400 naming the cell limit" ;;
+esac
+
 code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/say" || true)
 [ "$code" = 401 ] || fail "unsigned POST /say returned ${code}, expected 401"
 

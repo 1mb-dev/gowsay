@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,6 +135,94 @@ func TestAPIMooLargeBodyColumnFloor(t *testing.T) {
 	}
 	if w := postMoo(t, string(body)); w.Code != http.StatusOK {
 		t.Errorf("small text at columns=1: status = %d, want 200", w.Code)
+	}
+}
+
+// postMooError posts text at columns and returns the status, the decoded
+// error and the body length.
+func postMooError(t *testing.T, text string, columns int) (int, string, int) {
+	t.Helper()
+	body, err := json.Marshal(MooRequest{Text: text, Columns: columns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := postMoo(t, string(body))
+	n := w.Body.Len()
+	if w.Code == http.StatusOK {
+		return w.Code, "", n
+	}
+	var e ErrorResponse
+	if err := json.NewDecoder(w.Body).Decode(&e); err != nil {
+		t.Fatalf("decode error: %v", err)
+	}
+	return w.Code, e.Error, n
+}
+
+// TestAPIMooBalloonCellBudget: every balloon line is padded to the widest, so
+// one wide line over many blank ones renders lines x width cells. The pair
+// sits either side of 262,144: 521 x 504 over it, 520 x 504 under.
+func TestAPIMooBalloonCellBudget(t *testing.T) {
+	wide := strings.Repeat("x", 500)
+
+	code, msg, n := postMooError(t, wide+strings.Repeat("\n", 520), 500)
+	if code != http.StatusBadRequest {
+		t.Fatalf("521 lines of 504 cells: status = %d, want 400", code)
+	}
+	if !strings.Contains(msg, "the limit is 262144 cells") {
+		t.Errorf("error = %q, want it to name the cell limit", msg)
+	}
+	if n >= 1024 {
+		t.Errorf("rejection body is %d bytes, want under 1024", n)
+	}
+
+	if code, msg, _ := postMooError(t, wide+strings.Repeat("\n", 519), 500); code != http.StatusOK {
+		t.Errorf("520 lines of 504 cells: status = %d, want 200: %s", code, msg)
+	}
+}
+
+// TestAPIMooBalloonLineBudget: each balloon line costs allocation whatever its
+// width, so lines are capped on their own; wrapping counts as well as newlines.
+func TestAPIMooBalloonLineBudget(t *testing.T) {
+	code, msg, _ := postMooError(t, "a"+strings.Repeat("\n", 8192), 40)
+	if code != http.StatusBadRequest {
+		t.Fatalf("8193 lines: status = %d, want 400", code)
+	}
+	if !strings.Contains(msg, "the limit is 8192") {
+		t.Errorf("error = %q, want it to name the line limit", msg)
+	}
+
+	if code, msg, _ := postMooError(t, "a"+strings.Repeat("\n", 8191), 40); code != http.StatusOK {
+		t.Errorf("8192 lines: status = %d, want 200: %s", code, msg)
+	}
+
+	code, msg, _ = postMooError(t, strings.Repeat("aaa ", 9000), 4)
+	if code != http.StatusBadRequest {
+		t.Fatalf("9000 wrapped lines: status = %d, want 400", code)
+	}
+	if !strings.Contains(msg, "wraps to 9000 lines at 4 columns") {
+		t.Errorf("error = %q, want it to name the wrapped count and width", msg)
+	}
+}
+
+// TestAPIMooAmplificationRejected: 64 KiB of one 500-cell line and blank lines
+// rendered 32 MB before the budget.
+func TestAPIMooAmplificationRejected(t *testing.T) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("text", strings.Repeat("x", 500)+strings.Repeat("\n", 64000))
+	_ = mw.WriteField("columns", "500")
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/moo", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	(&Module{columns: 40}).APIMoo(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", w.Code)
+	}
+	if n := w.Body.Len(); n >= 1024 {
+		t.Errorf("response is %d bytes, want under 1024", n)
 	}
 }
 

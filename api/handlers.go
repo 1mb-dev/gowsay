@@ -148,6 +148,11 @@ func (m *Module) APIMoo(w http.ResponseWriter, r *http.Request) {
 		req.Action = cow.ActionSay
 	}
 
+	if msg := balloonError(req.Text, req.Columns); msg != "" {
+		writeJSONError(w, msg, http.StatusBadRequest)
+		return
+	}
+
 	output := cow.Render([]string{req.Text}, req.Cow, req.Mood, req.Action, req.Columns)
 	writeJSON(w, MooResponse{Output: fmt.Sprintf("```\n%s\n```", output)}, http.StatusOK)
 }

@@ -80,6 +80,11 @@ func (m *Module) Page() http.HandlerFunc {
 		if strings.TrimSpace(said) == "" {
 			said = defaultText
 		}
+		// A shared link can ask for a balloon past the limits; it renders
+		// defaultText instead of an error page.
+		if balloonError(said, columns) != "" {
+			said = defaultText
+		}
 
 		body, err := web.Page(web.PageData{
 			Columns: columns,

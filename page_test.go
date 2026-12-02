@@ -215,6 +215,34 @@ func TestPageClampsText(t *testing.T) {
 	}
 }
 
+// TestPageFallsBackPastBalloonBudget: a shared link that asks for a balloon
+// past the limits (6,001 lines of 44 cells) renders "moo.", not the text or
+// an error page.
+func TestPageFallsBackPastBalloonBudget(t *testing.T) {
+	srv := newPageServer(t)
+	text := strings.Repeat("x", 40) + strings.Repeat("\n", 6000)
+
+	resp, err := srv.Client().Get(srv.URL + "/?t=" + url.QueryEscape(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if len(body) >= 64<<10 {
+		t.Errorf("page is %d bytes, want under 64 KiB", len(body))
+	}
+	want := escapeArt(cow.Render([]string{"moo."}, "default", "", cow.ActionSay, 40))
+	if got := artOf(t, string(body)); got != want {
+		t.Errorf("art is not the cow saying moo.")
+	}
+}
+
 func TestPageRejectsUnknownPaths(t *testing.T) {
 	srv := newPageServer(t)
 	for _, path := range []string{"/nope", "/static/app.js", "/index.html", "/api/nope"} {

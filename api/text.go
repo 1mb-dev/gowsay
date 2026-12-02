@@ -1,8 +1,11 @@
 package api
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/1mb-dev/gowsay/v3/cow"
 )
 
 const (
@@ -11,10 +14,17 @@ const (
 	maxInputBytes = 8192
 
 	// minColumnsForLargeBody is the width floor for a message over
-	// maxInputBytes. Rendering 64 KiB at one column costs ~30 ms and ~18 MB
-	// per request; below the floor the request is rejected rather than
-	// silently rewrapped, because a silent floor is a hidden default.
+	// maxInputBytes. Below the floor the request is rejected rather than
+	// silently rewrapped: a silent floor is a hidden default.
 	minColumnsForLargeBody = 4
+
+	// maxBalloonLines and maxBalloonCells bound one render on an
+	// unauthenticated path. Cells are lines x (widest line + 4): every line is
+	// padded to the widest. Lines are capped on their own: each costs
+	// allocation whatever its width, so a cell budget alone admits tens of
+	// thousands of short lines.
+	maxBalloonLines = 8192
+	maxBalloonCells = 262144
 )
 
 // normalizeText makes a message render the same in a browser and in a Slack
@@ -29,6 +39,25 @@ func normalizeText(s string) string {
 		return s
 	}
 	return strings.ToValidUTF8(s, "�")
+}
+
+// balloonError returns why text at columns renders past the balloon limits,
+// or "" when it fits. Every source line renders at least one balloon line, so
+// the newline count is a lower bound that rejects without wrapping.
+func balloonError(text string, columns int) string {
+	if n := strings.Count(text, "\n") + 1; n > maxBalloonLines {
+		return fmt.Sprintf("text has %d lines; the limit is %d: shorten the text", n, maxBalloonLines)
+	}
+	lines, width := cow.Measure([]string{text}, columns)
+	if lines > maxBalloonLines {
+		return fmt.Sprintf("text wraps to %d lines at %d columns; the limit is %d: shorten the text or raise columns",
+			lines, cow.ClampColumns(columns), maxBalloonLines)
+	}
+	if lines*(width+4) > maxBalloonCells {
+		return fmt.Sprintf("text renders %d lines of %d cells; the limit is %d cells in all: shorten the text, drop blank lines or lower columns",
+			lines, width+4, maxBalloonCells)
+	}
+	return ""
 }
 
 // clampBytes truncates s to at most max bytes without splitting a rune.
