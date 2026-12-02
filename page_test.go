@@ -359,16 +359,21 @@ func TestPageLinksAssets(t *testing.T) {
 		`<link rel="manifest" href="/site.webmanifest">`,
 		`<main data-columns="40" data-cap="8192" data-default="moo.">`,
 		`8,192-byte cap reached. the rest of your message is not sent.`,
-		`<link rel="canonical" href="` + srv.URL + `/">`,
 		`<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`,
 		`<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">`,
-		`<meta property="og:image" content="` + srv.URL + `/og.png">`,
-		`<meta property="og:image:alt" content="The gowsay wordmark above an ASCII cow saying moo, with the line 'an ASCII cow says what you type'.">`,
-		`<meta name="twitter:card" content="summary_large_image">`,
-		`<meta name="twitter:image:alt" content="The gowsay wordmark above an ASCII cow saying moo, with the line 'an ASCII cow says what you type'.">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %q", want)
+		}
+	}
+	assertNoOriginTags(t, body)
+}
+
+func assertNoOriginTags(t *testing.T, body string) {
+	t.Helper()
+	for _, tag := range []string{`rel="canonical"`, `og:url`, `og:image`, `twitter:card`, `twitter:image:alt`} {
+		if strings.Contains(body, tag) {
+			t.Errorf("page has %s without GOWSAY_PUBLIC_URL", tag)
 		}
 	}
 }
@@ -382,14 +387,23 @@ func TestPublicURLOverridesOrigin(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	body := fetchPage(t, srv, srv.URL+"/")
-	if !strings.Contains(body, `<link rel="canonical" href="https://say.example.com/">`) {
-		t.Error("canonical ignores GOWSAY_PUBLIC_URL")
+	for _, want := range []string{
+		`<link rel="canonical" href="https://say.example.com/">`,
+		`<meta property="og:url" content="https://say.example.com/">`,
+		`<meta property="og:image" content="https://say.example.com/og.png">`,
+		`<meta property="og:image:alt" content="The gowsay wordmark above an ASCII cow saying moo, with the line 'an ASCII cow says what you type'.">`,
+		`<meta name="twitter:card" content="summary_large_image">`,
+		`<meta name="twitter:image:alt" content="The gowsay wordmark above an ASCII cow saying moo, with the line 'an ASCII cow says what you type'.">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page is missing %q", want)
+		}
 	}
 }
 
 // TestInvalidPublicURLIsIgnored: a value that is not a bare absolute origin is
-// dropped, so the page falls back to the request rather than emitting a
-// relative or credential-bearing canonical.
+// dropped, so the page omits the origin tags rather than emitting a relative or
+// credential-bearing canonical.
 func TestInvalidPublicURLIsIgnored(t *testing.T) {
 	for _, value := range []string{
 		"gowsay.example.com",
@@ -405,9 +419,7 @@ func TestInvalidPublicURLIsIgnored(t *testing.T) {
 			t.Cleanup(srv.Close)
 
 			body := fetchPage(t, srv, srv.URL+"/")
-			if !strings.Contains(body, `<link rel="canonical" href="`+srv.URL+`/">`) {
-				t.Errorf("%q reached the page instead of being ignored", value)
-			}
+			assertNoOriginTags(t, body)
 			if strings.Contains(body, "hunter2") {
 				t.Error("credentials from GOWSAY_PUBLIC_URL reached the page")
 			}
@@ -415,9 +427,8 @@ func TestInvalidPublicURLIsIgnored(t *testing.T) {
 	}
 }
 
-// TestPageCacheAndNosniff: the document echoes the request's text and, when no
-// origin is configured, its host, so no shared cache may carry it across
-// hosts; the content type is pinned.
+// TestPageCacheAndNosniff: the document echoes the request's text, so no shared
+// cache may carry it; the content type is pinned.
 func TestPageCacheAndNosniff(t *testing.T) {
 	srv := newPageServer(t)
 	resp, err := srv.Client().Get(srv.URL + "/")
@@ -433,28 +444,25 @@ func TestPageCacheAndNosniff(t *testing.T) {
 	}
 }
 
-// TestBadHostFallsBack: the Host header is request data; a structurally invalid
-// host never reaches the canonical URL. The handler is called directly because
-// the HTTP stack rejects a malformed Host before it would reach here.
-func TestBadHostFallsBack(t *testing.T) {
-	t.Setenv("GOWSAY_PUBLIC_URL", "")
-	for _, tt := range []struct{ host, want string }{
-		{"not a host", "http://localhost/"},
-		{"a:b:c", "http://localhost/"},
-		{"[::1", "http://localhost/"},
-		{"example.com:99999", "http://localhost/"},
-		{"127.0.0.1:9106", "http://127.0.0.1:9106/"},
-		{"[::1]:8080", "http://[::1]:8080/"},
-	} {
-		t.Run(tt.host, func(t *testing.T) {
+// TestHostileHostNeverReachesPage: the Host header is request data, so the
+// page takes its origin from GOWSAY_PUBLIC_URL alone.
+func TestHostileHostNeverReachesPage(t *testing.T) {
+	for _, configured := range []string{"", "https://say.example.com"} {
+		t.Run("public_url="+configured, func(t *testing.T) {
+			t.Setenv("GOWSAY_PUBLIC_URL", configured)
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
-			req.Host = tt.host
+			req.Host = "evil.example"
 			w := httptest.NewRecorder()
 			api.NewModule().Page()(w, req)
 
-			want := `<link rel="canonical" href="` + tt.want + `">`
-			if !strings.Contains(w.Body.String(), want) {
-				t.Errorf("Host %q did not produce %s", tt.host, want)
+			body := w.Body.String()
+			if strings.Contains(body, "evil.example") {
+				t.Error("the request's Host reached the page")
+			}
+			if configured == "" {
+				assertNoOriginTags(t, body)
+			} else if !strings.Contains(body, `<link rel="canonical" href="https://say.example.com/">`) {
+				t.Error("canonical is not the configured origin")
 			}
 		})
 	}

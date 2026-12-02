@@ -79,6 +79,11 @@ func (m *Module) SayStatus() string {
 	return "enabled"
 }
 
+// PublicURLSet reports whether GOWSAY_PUBLIC_URL gave the page an origin.
+func (m *Module) PublicURLSet() bool {
+	return m.publicURL != ""
+}
+
 // Gowsay handles Slack /moo command requests
 func (m *Module) Gowsay(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength > maxRequestBodyBytes {
